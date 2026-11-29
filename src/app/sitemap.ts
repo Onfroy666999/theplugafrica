@@ -32,5 +32,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     u("/emergency", { priority: 0.5 }),
     u("/about", { priority: 0.5 }),
     u("/contact", { priority: 0.4 }),
+    u("/privacy", { priority: 0.3 }),
   ];
 }

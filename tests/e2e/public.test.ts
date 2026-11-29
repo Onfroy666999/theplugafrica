@@ -134,7 +134,10 @@ describe("contact details (issue #94)", () => {
     const b = await act("createEnquiry", [SLUG], { ip: me });
     expect(a.result?.ref).toBeTruthy();
     expect(b.result?.ref).toBe(a.result?.ref);
-    const other = await act("createEnquiry", [SLUG], { ip: visitor() });
+    // A different visitor for certain: two random addresses can be the same one time in 250.
+    let someoneElse = visitor();
+    while (someoneElse === me) someoneElse = visitor();
+    const other = await act("createEnquiry", [SLUG], { ip: someoneElse });
     expect(other.result?.ref).not.toBe(a.result?.ref);
   });
 });

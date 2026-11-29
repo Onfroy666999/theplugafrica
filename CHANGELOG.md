@@ -5,6 +5,7 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 ## [Unreleased]
 
 ### Added
+- **Privacy policy** at /privacy (#138), describing what the site actually collects, why, who it's shared with and your rights under Ghana's Data Protection Act, 2012. A draft until the lawyer has reviewed it (the page says so). Linked in the footer. Google needs it to publish the sign-in app.
 - **Sign in with Google** (#136), next to the email code. Same account when the email matches. Hidden until GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set (DEPLOY.md, "Google sign-in").
 
 ### Changed
