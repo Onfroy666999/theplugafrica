@@ -4,12 +4,17 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { SignJWT, exportJWK, generateKeyPair } from "jose";
 
 export const MAIL_PORT = 4599;
 export const PAYSTACK_PORT = 4598;
 /** Test-only values for the stand-in Paystack (issue #83). Real keys never appear in the repo. */
 export const PAYSTACK_TEST_KEY = "sk_test_e2e_only";
 export const PAYSTACK_TEST_PLAN = "PLN_e2e";
+export const GOOGLE_PORT = 4597;
+/** Test-only values for the stand-in Google (issue #136). */
+export const GOOGLE_TEST_CLIENT = "e2e-google-client";
+const GOOGLE_TEST_SECRET = "e2e-google-secret";
 const APP_PORT = 3100;
 
 export default async function setup() {
@@ -94,6 +99,41 @@ export default async function setup() {
   });
   await new Promise<void>((r) => paystack.listen(PAYSTACK_PORT, r));
 
+  // Stand-in Google (issue #136). POST /__identity sets who the next sign-in is; POST /token checks the client and the
+  // PKCE verifier and returns an ID token signed with a key made for this run; GET /jwks publishes that key.
+  const { privateKey, publicKey } = await generateKeyPair("RS256");
+  const jwk = { ...(await exportJWK(publicKey)), kid: "e2e", alg: "RS256", use: "sig" };
+  let identity: Record<string, unknown> = {};
+  const google = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", async () => {
+      const url = req.url ?? "";
+      const json = (status: number, data: unknown) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(data));
+      if (url === "/jwks") return json(200, { keys: [jwk] });
+      if (url === "/__identity" && req.method === "POST") {
+        identity = JSON.parse(body || "{}");
+        return json(200, { ok: true });
+      }
+      if (url === "/token" && req.method === "POST") {
+        const f = new URLSearchParams(body);
+        if (f.get("client_id") !== GOOGLE_TEST_CLIENT || f.get("client_secret") !== GOOGLE_TEST_SECRET) return json(401, { error: "invalid_client" });
+        if (!f.get("code") || !f.get("code_verifier")) return json(400, { error: "invalid_grant" });
+        const { audience, issuer, ...claims } = identity as { audience?: string; issuer?: string };
+        const idToken = await new SignJWT(claims)
+          .setProtectedHeader({ alg: "RS256", kid: "e2e" })
+          .setIssuer(issuer ?? `http://localhost:${GOOGLE_PORT}`)
+          .setAudience(audience ?? GOOGLE_TEST_CLIENT)
+          .setIssuedAt()
+          .setExpirationTime("5m")
+          .sign(privateKey);
+        return json(200, { access_token: "x", id_token: idToken, token_type: "Bearer" });
+      }
+      return json(404, { error: "not_found" });
+    });
+  });
+  await new Promise<void>((r) => google.listen(GOOGLE_PORT, r));
+
   let app: ChildProcess | undefined;
   if (!process.env.E2E_BASE_URL) {
     app = spawn(process.execPath, [path.join("node_modules", "next", "dist", "bin", "next"), "start", "-p", String(APP_PORT)], {
@@ -107,6 +147,12 @@ export default async function setup() {
         PAYSTACK_SECRET_KEY: PAYSTACK_TEST_KEY,
         PAYSTACK_PLAN_CODE: PAYSTACK_TEST_PLAN,
         PAYSTACK_API_URL: `http://localhost:${PAYSTACK_PORT}`,
+        GOOGLE_CLIENT_ID: GOOGLE_TEST_CLIENT,
+        GOOGLE_CLIENT_SECRET: GOOGLE_TEST_SECRET,
+        GOOGLE_AUTH_URL: `http://localhost:${GOOGLE_PORT}/auth`,
+        GOOGLE_TOKEN_URL: `http://localhost:${GOOGLE_PORT}/token`,
+        GOOGLE_JWKS_URL: `http://localhost:${GOOGLE_PORT}/jwks`,
+        GOOGLE_ISSUER: `http://localhost:${GOOGLE_PORT}`,
       },
       stdio: ["ignore", "ignore", "inherit"],
     });
@@ -125,5 +171,6 @@ export default async function setup() {
     app?.kill();
     await new Promise((r) => mail.close(r));
     await new Promise((r) => paystack.close(r));
+    await new Promise((r) => google.close(r));
   };
 }

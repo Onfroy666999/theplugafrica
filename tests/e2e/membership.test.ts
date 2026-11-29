@@ -115,7 +115,7 @@ describe("Paystack's webhook", () => {
   it("marks a failed renewal, then recovers when the invoice is paid", async () => {
     expect((await webhook("invoice.payment_failed", { customer: { email: EMAIL }, subscription: { subscription_code: `SUB_${tag}` } })).body.outcome).toBe("past_due");
     expect((await membership(EMAIL))?.status).toBe("past_due");
-    expect((await page("/account", cookie)).html).toContain("didn&#x27;t go through");
+    expect((await page("/account/membership", cookie)).html).toContain("didn&#x27;t go through");
     const paid = await webhook("invoice.update", { paid: true, customer: { email: EMAIL }, subscription: { subscription_code: `SUB_${tag}`, next_payment_date: later(30) } });
     expect(paid.body.outcome).toBe("active");
   });
@@ -156,7 +156,7 @@ describe("being a member", () => {
     const disable = (await paystackCalls()).filter((c) => c.path === "/subscription/disable").pop();
     expect(disable?.body).toMatchObject({ code: `SUB_${tag}`, token: `tok_${tag}` });
     expect((await membership(EMAIL))?.status).toBe("cancelled");
-    expect((await page("/account", cookie)).html).toContain("Your benefits last until");
+    expect((await page("/account/membership", cookie)).html).toContain("Your benefits last until");
   });
 
   it("doesn't switch a cancelled membership back on when an old return link is opened again", async () => {

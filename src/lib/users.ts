@@ -58,10 +58,10 @@ export const getUser = cache(async () => {
   } catch {
     return null;
   }
-  const u = await db.user.findUnique({ where: { id: sub }, select: { id: true, email: true, name: true, phone: true, createdAt: true, sessionsSince: true } });
+  const u = await db.user.findUnique({ where: { id: sub }, select: { id: true, email: true, name: true, phone: true, createdAt: true, sessionsSince: true, lastSignInWith: true, googleSub: true } });
   // One second of slack: the token's time is in whole seconds.
   if (!u || iat * 1000 < u.sessionsSince.getTime() - 1000) return null;
-  return { id: u.id, email: u.email, name: u.name, phone: u.phone, createdAt: u.createdAt };
+  return { id: u.id, email: u.email, name: u.name, phone: u.phone, createdAt: u.createdAt, lastSignInWith: u.lastSignInWith, google: !!u.googleSub };
 });
 
 export type Visitor = NonNullable<Awaited<ReturnType<typeof getUser>>>;

@@ -4,6 +4,13 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Added
+- **Sign in with Google** (#136), next to the email code. Same account when the email matches. Hidden until GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set (DEPLOY.md, "Google sign-in").
+
+### Changed
+- **Sign-in page** (#136): Google first, then the email with an inline "Send code", and what an account gives you alongside (layout C, chosen by the owner).
+- **Your account** (#136): a side menu with Overview, Requests, Saved businesses, Payments, Concierge membership, and Profile & sign-in (layout E). The overview leads with any fee to pay. Profile shows how you sign in.
+
 ## [0.18.0] - 2026-11-27
 
 ### Added
