@@ -15,12 +15,15 @@ const FAILED = "Something went wrong. Please check your connection and try again
 /** Seconds before "Send a new code" works, so a slow email isn't answered with a second one. */
 const RESEND_AFTER = 30;
 
-/** Two steps on one card: the email, then the code that was sent to it (issue #82). */
-export function SignInForm({ next }: { next: string }) {
+/**
+ * Two steps: the email, then the code that was sent to it (issue #82). `google`: the "Continue with Google" link, shown
+ * above the email when Google sign-in is set up (issue #136).
+ */
+export function SignInForm({ next, google, failed }: { next: string; google?: string | null; failed?: string | null }) {
   const router = useRouter();
   const [email, setEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(failed ?? null);
   const [notice, setNotice] = useState<string | null>(null);
   const [wait, setWait] = useState(0);
   // The first step's form data (with its start time), reused when asking for a new code.
@@ -65,7 +68,7 @@ export function SignInForm({ next }: { next: string }) {
   }
 
   return (
-    <div className="rounded-hero border border-navy/10 bg-white p-6 shadow-card md:p-9">
+    <div>
       <AnimatePresence mode="wait" initial={false}>
         {!email ? (
           <motion.form
@@ -78,20 +81,37 @@ export function SignInForm({ next }: { next: string }) {
             className="space-y-5"
           >
             <div>
-              <h1 className="font-heading text-[26px] leading-tight font-extrabold tracking-[-0.02em] text-navy md:text-[30px]">Sign in or create an account</h1>
-              <p className="mt-2 text-[15px] leading-relaxed text-navy/65">We&apos;ll email you a {CODE_LENGTH}-digit code. There&apos;s no password to remember.</p>
+              <h1 className="font-heading text-[30px] leading-[1.1] font-extrabold tracking-[-0.02em] text-navy md:text-[34px]">Sign in to The Plug</h1>
+              <p className="mt-2 text-[15px] leading-relaxed text-navy/65">New here? The same steps create your account. There&apos;s no password.</p>
             </div>
+            {google && (
+              <>
+                <a
+                  href={google}
+                  className="press flex h-12 w-full items-center justify-center gap-3 rounded-full border border-navy/20 bg-white text-[15px] font-semibold text-navy hover:border-navy/40"
+                >
+                  <GoogleMark /> Continue with Google
+                </a>
+                <p className="flex items-center gap-3 text-[13px] text-navy/65" aria-hidden="true">
+                  <span className="h-px flex-1 bg-line" />
+                  or with a code by email
+                  <span className="h-px flex-1 bg-line" />
+                </p>
+              </>
+            )}
             <Field label="Email">
-              <Input label="Email" name="email" type="email" autoComplete="email" required autoFocus maxLength={160} />
+              <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+                <Input label="Email" name="email" type="email" autoComplete="email" required autoFocus={!google} maxLength={160} className="min-w-0 flex-1" />
+                <Button type="submit" disabled={busy} className="w-full shrink-0 sm:w-auto">
+                  {busy && <Spinner />}
+                  {busy ? "Sending" : "Send code"}
+                </Button>
+              </div>
             </Field>
             <FormGuard />
             {error && <p role="alert" className="rounded-field bg-ember-soft px-4 py-3 text-[14px] font-medium text-ember">{error}</p>}
-            <Button type="submit" size="lg" full disabled={busy}>
-              {busy && <Spinner />}
-              {busy ? "Sending" : "Email me a code"}
-            </Button>
             <p className="text-[13px] leading-relaxed text-navy/65">
-              Your account keeps your requests and saved businesses in one place. We use your email to sign you in and to reply to your requests, nothing else.
+              We email you a {CODE_LENGTH}-digit code. We use your email to sign you in and to reply to your requests, nothing else.
             </p>
           </motion.form>
         ) : (
@@ -198,5 +218,17 @@ export function SignInForm({ next }: { next: string }) {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+/** Google's "G" mark, as Google's sign-in branding guidelines ask for on a "Continue with Google" button. */
+function GoogleMark() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.7 17.7 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z" />
+      <path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-10l-7.9 6.1C6.6 42.6 14.6 48 24 48z" />
+    </svg>
   );
 }
