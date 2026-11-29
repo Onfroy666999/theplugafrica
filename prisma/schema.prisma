@@ -293,6 +293,10 @@ model User {
   phone         String?
   createdAt     DateTime  @default(now())
   lastSignInAt  DateTime?
+  /// How they last signed in: "email" (a code) or "google" (issue #136).
+  lastSignInWith String?
+  /// Google's account id ("sub") once they've signed in with Google; the same account as their email code.
+  googleSub     String?   @unique
   // Sessions signed before this time are refused ("sign out everywhere", account deletion).
   sessionsSince DateTime  @default(now())
 

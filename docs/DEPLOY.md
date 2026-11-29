@@ -267,3 +267,31 @@ Staging and production share one database, so test memberships show in both admi
 **Concierge fees (#84)** use the same Paystack account and webhook, with no plan: they're one-off payments in cedis. Only `PAYSTACK_SECRET_KEY` is needed for them. Until it's set, pay links show the fee but can't take payment, and the team marks fees paid when they're settled another way.
 
 **How it works:** `src/lib/paystack.ts` (API calls, signature check), `src/lib/fees.ts` and `src/lib/fee-server.ts` (fees), `src/lib/membership.ts` (webhook events, confirming checkout), `src/lib/membership-plan.ts` (price, benefits, who counts as a member). Deleting an account cancels its subscription with Paystack first.
+
+## Google sign-in (issue #136)
+
+Visitors can sign in with Google as well as with an email code. It stays hidden until both secrets below are set. Kenneth creates the Google side in his own Google account (about 10 minutes).
+
+1. Open **console.cloud.google.com**, signed in as Kenneth. Top bar › project picker › **New project**, name it `The Plug Africa`, **Create**, and select it.
+2. **APIs & Services › OAuth consent screen** (Google may call it **Google Auth Platform › Branding**):
+   - App name `The Plug Africa`, user support email: Kenneth's or hello@theplugafrica.org.
+   - Audience: **External**.
+   - Authorised domain: `theplugafrica.org`.
+   - Developer contact: Kenneth's email.
+   - Scopes: only `openid`, `email`, `profile` (the basic ones, no Google review needed).
+   - **Publish the app** (Audience › Publish), otherwise only listed test users can sign in.
+3. **APIs & Services › Credentials › Create credentials › OAuth client ID**:
+   - Application type **Web application**, name `The Plug Africa website`.
+   - **Authorised redirect URIs**, add both:
+     - `https://theplugafrica.org/account/google/callback`
+     - `https://staging.theplugafrica.org/account/google/callback`
+   - **Create**. Google shows a **Client ID** and a **Client secret**.
+4. In Cloudflare, on **both** Workers (theplugafrica-staging and theplugafrica) › Settings › **Variables and secrets** (the runtime section, not Builds), add as type **Secret**:
+   - `GOOGLE_CLIENT_ID`: the Client ID
+   - `GOOGLE_CLIENT_SECRET`: the Client secret
+5. Open `/account/sign-in`: **Continue with Google** appears. Sign in once on staging to check.
+
+Notes:
+- The same person signing in with Google and with an email code gets one account when the email is the same (Google has verified it).
+- If Google is set up for `www.theplugafrica.org` by mistake, sign-in fails with "redirect_uri_mismatch": the address must match exactly.
+- `GOOGLE_AUTH_URL`, `GOOGLE_TOKEN_URL`, `GOOGLE_JWKS_URL` and `GOOGLE_ISSUER` exist only for the tests' stand-in Google. Never set them on the Workers.
