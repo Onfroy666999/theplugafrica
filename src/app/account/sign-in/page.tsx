@@ -34,6 +34,10 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
       <section className="mx-auto grid max-w-[1180px] items-center gap-10 px-5 pt-10 pb-20 md:px-8 md:pt-16 lg:grid-cols-2 lg:gap-16">
         <div className="w-full max-w-[440px]">
           <SignInForm next={next} google={google} failed={failed} />
+          <p className="mt-5 text-[13px] leading-relaxed text-navy/65">
+            By continuing you agree to our <Link href="/terms" className="font-medium text-navy underline-offset-4 hover:underline">Terms</Link> and{" "}
+            <Link href="/privacy" className="font-medium text-navy underline-offset-4 hover:underline">Privacy policy</Link>.
+          </p>
         </div>
 
         <aside className="rounded-hero border border-line bg-cream p-7 md:p-10">
