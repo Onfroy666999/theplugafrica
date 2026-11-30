@@ -59,7 +59,7 @@ export async function verifySignInCode(fd: FormData): Promise<SignInResult> {
     return { ok: false, error: `That code isn't right. ${r.left} ${r.left === 1 ? "try" : "tries"} left.` };
   }
   const now = new Date();
-  const user = await db.user.upsert({ where: { email: email.data }, create: { email: email.data, lastSignInAt: now }, update: { lastSignInAt: now } });
+  const user = await db.user.upsert({ where: { email: email.data }, create: { email: email.data, lastSignInAt: now, lastSignInWith: "email" }, update: { lastSignInAt: now, lastSignInWith: "email" } });
   await startUserSession(user.id);
   return { ok: true, next: safeNext(fd.get("next")) };
 }

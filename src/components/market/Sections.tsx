@@ -130,7 +130,7 @@ export function BusinessAndEmergency({ img = PHOTO.business }: { img?: SiteImage
 export function Footer() {
   const cols = [
     { h: "Explore", l: CATS.filter((c) => c.key !== "emergency").slice(0, 6).map((c) => ({ t: c.name, href: `/explore/${c.key}` })) },
-    { h: "The Plug", l: [{ t: "About", href: "/about" }, { t: "How it works", href: "/#how-it-works" }, { t: "Concierge", href: "/concierge" }, { t: "Membership", href: "/membership" }, { t: "Emergency", href: "/emergency" }, { t: "Contact", href: "/contact" }] },
+    { h: "The Plug", l: [{ t: "About", href: "/about" }, { t: "How it works", href: "/#how-it-works" }, { t: "Concierge", href: "/concierge" }, { t: "Membership", href: "/membership" }, { t: "Emergency", href: "/emergency" }, { t: "Contact", href: "/contact" }, { t: "Terms", href: "/terms" }, { t: "Privacy", href: "/privacy" }] },
     { h: "Businesses", l: [{ t: "List your business", href: "/businesses" }, { t: "How verification works", href: "/businesses#verification" }] },
   ];
   return (
