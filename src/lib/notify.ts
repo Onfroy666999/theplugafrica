@@ -5,6 +5,7 @@ import { getCat } from "./directory";
 import { layout, sendEmail } from "./email";
 import { CONCIERGE_FEE_PERCENT } from "./fees";
 import { BENEFITS } from "./membership-plan";
+import { DOCUMENTS_EMAIL, DOCUMENTS_TO_SEND } from "./agreement";
 import { describeRequest } from "./requests";
 import { SITE_URL } from "./site";
 
@@ -94,7 +95,7 @@ export function notifyBusinessRequest(r: { ref: string; name: string; phone: str
   });
 }
 
-export function notifyWaitlist(r: { ref: string; businessName: string; category: string; city: string; name: string; phone: string; email?: string }) {
+export function notifyWaitlist(r: { ref: string; businessName: string; category: string; city: string; name: string; phone: string; email?: string; onboardToken?: string }) {
   later(async () => {
     await teamAlert(`New business on the waitlist: ${r.businessName}`, "New business on the waitlist", `${r.name} wants ${r.businessName} listed.`, [
       ["Reference", r.ref], ["Business", r.businessName], ["Category", getCat(r.category)?.name ?? r.category], ["City", r.city], ["Name", r.name], ["Phone", r.phone], ["Email", r.email],
@@ -102,11 +103,18 @@ export function notifyWaitlist(r: { ref: string; businessName: string; category:
     if (r.email)
       await sendEmail({
         to: r.email,
-        subject: `You're on the list (${r.ref})`,
+        subject: `Get ${r.businessName} listed on The Plug (${r.ref})`,
         ...layout({
-          heading: "You're on the list",
-          intro: `Thank you, ${r.name}. We'll contact you to start verifying ${r.businessName}. Have your business registration and ID ready.`,
-          rows: [["Reference", r.ref]],
+          heading: `Let's get ${r.businessName} listed`,
+          intro: `Thank you, ${r.name}. Here's how to get listed and Verified on The Plug. It takes three steps, and you can start now.`,
+          rows: [
+            ["1. Email your documents", `Send them to ${DOCUMENTS_EMAIL} with the subject "${r.ref}": ${DOCUMENTS_TO_SEND.join("; ")}. Our team checks them; we don't keep copies on the website.`],
+            ["2. Sign the agreement", `Read and sign The Plug's business agreement online: the monthly listing fee (it starts only once you're Verified) and ${CONCIERGE_FEE_PERCENT}% commission on deals we bring you. Read it at ${SITE_URL}/business/agreement, and our Terms at ${SITE_URL}/terms.`],
+            ["3. Create your listing", "Describe your business and add your own photos. It shows as \"In review\" until our checks are done."],
+            ["Your reference", r.ref],
+          ],
+          ...(r.onboardToken && { button: { label: "Start getting listed", href: `${SITE_URL}/business/start/${r.onboardToken}` } }),
+          footer: `Sign in with this email address (${r.email}) to continue. Questions? Reply to this email.`,
         }),
       });
   });
@@ -169,5 +177,51 @@ export function notifyDealIssue(r: { ref: string; category: string; details: str
       "/admin/issues",
       r.email,
     );
+  });
+}
+
+/**
+ * A business owner has emailed their documents and signed the agreement (issue #154): what has happened so far, and
+ * the link back to build their listing and add their own photos.
+ */
+export function notifyOnboardingReady(r: { email: string; business: string; signedBy: string; signedAt: Date; version: string }) {
+  later(async () => {
+    await sendEmail({
+      to: r.email,
+      subject: `Next step: create your listing for ${r.business}`,
+      ...layout({
+        heading: "You're nearly listed",
+        intro: `Thank you. Here's where ${r.business} is with The Plug, and what to do next.`,
+        rows: [
+          ["Your documents", "Sent by email. Our team is checking them."],
+          ["The agreement", `Signed by ${r.signedBy} on ${r.signedAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Accra" })} (version ${r.version})`],
+          ["Next", "Create your listing: describe what you offer and add photos of your own business or work."],
+          ["Then", "Your listing shows as \"In review\" until our checks are done. We'll email you when you're Verified."],
+        ],
+        button: { label: "Create your listing", href: `${SITE_URL}/business/listing` },
+        footer: "Your monthly listing fee starts only once you're Verified. The agreement is at theplugafrica.org/business/agreement.",
+      }),
+    });
+  });
+}
+
+/** The team verified a business (issue #154): tell its owner they're live. */
+export function notifyBusinessVerified(r: { email: string; business: string; slug: string }) {
+  later(async () => {
+    const site = SITE_URL;
+    await sendEmail({
+      to: r.email,
+      subject: `${r.business} is now Verified on The Plug`,
+      ...layout({
+        heading: "You're Verified",
+        intro: `Good news: our team has checked ${r.business}, and your listing now shows as Verified. Customers can find you and contact you through The Plug.`,
+        rows: [
+          ["Your listing", `${site}/listing/${r.slug}`],
+          ["Leads", "When a customer contacts you, they quote a reference code (PLG- or CNC-). Record the deal against it when you agree one."],
+          ["Your monthly listing fee", "Starts now. We'll send you the link to set it up."],
+        ],
+        button: { label: "Open your business dashboard", href: `${site}/business` },
+      }),
+    });
   });
 }

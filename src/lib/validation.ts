@@ -75,7 +75,8 @@ export const WaitlistSchema = z.object({
   city: text(60),
   name: text(120),
   phone: text(40),
-  email: optionalEmail,
+  // Required since #154: it's how the owner signs in to get listed.
+  email: z.string().trim().toLowerCase().max(160).pipe(z.email("Add an email address: it's how you'll sign in to get listed.")),
 });
 
 export const ContactSchema = z

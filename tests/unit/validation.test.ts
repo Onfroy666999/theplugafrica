@@ -71,10 +71,11 @@ describe("request to a business", () => {
 });
 
 describe("business waitlist", () => {
-  it("needs the business name, contact name and phone", () => {
-    const ok = { business: "Kente Studio", category: "entertainment", city: "Accra", name: "Efua", phone: "0270000000" };
+  it("needs the business name, contact name, phone and email (the owner signs in with it, #154)", () => {
+    const ok = { business: "Kente Studio", category: "entertainment", city: "Accra", name: "Efua", phone: "0270000000", email: "efua@example.test" };
     expect(WaitlistSchema.safeParse(ok).success).toBe(true);
     expect(WaitlistSchema.safeParse({ ...ok, business: "" }).success).toBe(false);
+    expect(WaitlistSchema.safeParse({ ...ok, email: "" }).success).toBe(false);
   });
 });
 
