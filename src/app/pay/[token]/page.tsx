@@ -14,14 +14,14 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
   const { token } = await params;
   const fee = await db.conciergeFee.findUnique({
     where: { token },
-    include: { deal: { select: { description: true, businessName: true, valuePesewas: true, customerRate: true, businessRate: true } } },
+    include: { deal: { select: { kind: true, description: true, businessName: true, valuePesewas: true, customerRate: true, businessRate: true } } },
   });
   if (!fee) notFound();
   const d = fee.deal;
   const rate = percentLabel(fee.party === "customer" ? d.customerRate : d.businessRate);
   const rows: [string, string][] = [
     ["For", d.description],
-    [fee.party === "customer" ? "Business" : "Introduced by", fee.party === "customer" ? d.businessName : "The Plug concierge"],
+    [fee.party === "customer" ? "Business" : "Introduced by", fee.party === "customer" ? d.businessName : d.kind === "direct" ? "The Plug (the customer found you on the site)" : "The Plug concierge"],
     ["Agreed price", formatGhs(d.valuePesewas)],
     [`The Plug's fee (${rate})`, formatGhs(fee.amountPesewas)],
     ["Fee reference", fee.ref],

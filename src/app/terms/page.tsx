@@ -57,6 +57,8 @@ export default function TermsPage() {
               <li>When you get a business&apos;s contact details or send it a request, we give you a <strong>reference code</strong>. It tells the business that you came through The Plug.</li>
               <li>Some businesses, such as lawyers, are reached <strong>only through our concierge</strong>. For them, you send a request through The Plug and the concierge arranges the rest.</li>
               <li>Please give accurate details, and contact businesses only about genuine needs.</li>
+              <li>If you agree a deal with a business you contacted yourself, <strong>you pay The Plug nothing</strong>: the business pays The Plug its own fee.</li>
+              <li>When a deal is recorded, we email you a summary of it. Please tell us if anything isn&apos;t what you agreed; only The Plug&apos;s team sees what you report.</li>
             </ul>
           </section>
 
@@ -105,7 +107,8 @@ export default function TermsPage() {
             <h2>8. For businesses</h2>
             <p className="mt-3">
               Businesses listed on The Plug agree to a separate listing agreement, which covers verification, the monthly listing fee, the concierge fee and how leads are handled.
-              Businesses must keep their details, documents and availability accurate and up to date, and must honour the fees agreed for deals The Plug arranges.
+              Businesses must keep their details, documents and availability accurate and up to date, record the deals they agree with customers who came through The Plug,
+              and pay The Plug&apos;s fee on those deals, whether the customer contacted them directly or the concierge arranged it.
             </p>
           </section>
 

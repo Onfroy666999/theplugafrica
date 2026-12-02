@@ -13,19 +13,23 @@ import { recordDeal, type DealResult } from "../../../fee-actions";
 type Biz = { id: string; name: string; email: string; phone: string };
 const OTHER = "__other";
 
-/** The deal form, with both fees worked out as you type (issue #84). */
+/**
+ * The deal form, with the fees worked out as you type (issues #84, #144). On a concierge request both sides can pay;
+ * on a direct contact (an enquiry) only the business does, and the customer still gets the summary email.
+ */
 export function DealForm({
   request,
   businesses,
   rates,
 }: {
-  request: { id: string; name: string; phone: string; email: string; member: boolean; businessId: string };
+  request: { kind: "concierge" | "direct"; id: string; name: string; phone: string; email: string; member: boolean; businessId: string };
   businesses: Biz[];
   rates: { customer: number; business: number };
 }) {
+  const direct = request.kind === "direct";
   const [bizId, setBizId] = useState(request.businessId || (businesses[0]?.id ?? OTHER));
   const [value, setValue] = useState("");
-  const [chargeCustomer, setChargeCustomer] = useState(true);
+  const [chargeCustomer, setChargeCustomer] = useState(!direct);
   const [chargeBusiness, setChargeBusiness] = useState(true);
   const [send, setSend] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -38,6 +42,11 @@ export function DealForm({
     return (
       <div className="rounded-panel border border-navy/10 bg-white p-6 shadow-card">
         <h2 className="font-heading text-[20px] font-bold text-navy">Deal recorded</h2>
+        <p className="mt-2 text-[14.5px] text-navy/65">
+          {result.thanked
+            ? "The customer was emailed the summary, with links to confirm it or report an issue."
+            : "The customer wasn't emailed the summary (no email address, or sending was off)."}
+        </p>
         <ul className="mt-4 space-y-3">
           {result.fees.map((f) => (
             <li key={f.ref} className="rounded-card bg-cream p-4 text-[14.5px]">
@@ -65,7 +74,7 @@ export function DealForm({
       onSubmit={async (e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
-        fd.set("requestId", request.id);
+        fd.set(direct ? "enquiryId" : "requestId", request.id);
         fd.set("businessId", bizId === OTHER ? "" : bizId);
         if (chargeCustomer) fd.set("chargeCustomer", "on");
         if (chargeBusiness) fd.set("chargeBusiness", "on");
@@ -96,18 +105,26 @@ export function DealForm({
 
       <div className="grid gap-4 md:grid-cols-2">
         <div className="rounded-card border border-navy/10 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <p className="font-semibold text-navy">Customer pays {percentLabel(rates.customer)}{request.member && " (member rate)"}</p>
-            <Switch label="Charge" checked={chargeCustomer} onChange={setChargeCustomer} />
-          </div>
-          <p className="mt-1 font-heading text-[22px] font-bold text-navy">{chargeCustomer && pesewas ? formatGhs(feeAmount(pesewas, rates.customer)) : "—"}</p>
-          {chargeCustomer && (
-            <div className="mt-3 grid gap-3">
-              <Input label="Customer name" name="customerName" defaultValue={request.name} placeholder="Name" maxLength={120} />
-              <Input label="Customer email" name="customerEmail" type="email" defaultValue={request.email} placeholder="Email for the pay link" maxLength={160} />
-              <Input label="Customer phone" name="customerPhone" defaultValue={request.phone} placeholder="Phone or WhatsApp" maxLength={40} />
-            </div>
+          {direct ? (
+            <>
+              <p className="font-semibold text-navy">Customer pays nothing</p>
+              <p className="mt-1 text-[13.5px] text-navy/65">A direct deal: only the business pays The Plug. The customer gets the summary email to confirm it or report an issue.</p>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-semibold text-navy">Customer pays {percentLabel(rates.customer)}{request.member && " (member rate)"}</p>
+                <Switch label="Charge" checked={chargeCustomer} onChange={setChargeCustomer} />
+              </div>
+              <p className="mt-1 font-heading text-[22px] font-bold text-navy">{chargeCustomer && pesewas ? formatGhs(feeAmount(pesewas, rates.customer)) : "—"}</p>
+            </>
           )}
+          {/* Always: the summary email goes to the customer whether or not they pay a fee (#144). */}
+          <div className="mt-3 grid gap-3">
+            <Input label="Customer name" name="customerName" defaultValue={request.name} placeholder="Name" maxLength={120} />
+            <Input label="Customer email" name="customerEmail" type="email" defaultValue={request.email} placeholder="Email for the summary" maxLength={160} />
+            <Input label="Customer phone" name="customerPhone" defaultValue={request.phone} placeholder="Phone or WhatsApp" maxLength={40} />
+          </div>
         </div>
         <div className="rounded-card border border-navy/10 p-4">
           <div className="flex items-center justify-between gap-3">
@@ -125,7 +142,7 @@ export function DealForm({
       </div>
 
       <div className="flex flex-wrap items-center gap-3 text-[14px] text-navy/65">
-        <Switch label="Email the pay links now" checked={send} onChange={setSend} />
+        <Switch label="Email the summary and pay links now" checked={send} onChange={setSend} />
         You can also copy the links afterwards.
       </div>
       <p className="text-[13.5px] text-navy/65">Only record a deal both sides agreed to, at the fee they were told about before work started.</p>

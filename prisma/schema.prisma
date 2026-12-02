@@ -65,34 +65,34 @@ model AuditLog {
 }
 
 model Business {
-  id          String   @id @default(cuid())
-  slug        String   @unique
-  name        String
-  category    String // CatKey from src/lib/directory.ts
-  kind        String // e.g. "Furnished apartment"
-  city        String
-  area        String
-  blurb       String
-  about       String
-  price       String   @default("Price on request")
-  responds    String   @default("Usually replies within a day")
-  languages   String   @default("English") // comma-separated
-  images      String   @default("[]") // JSON array of image paths
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  name         String
+  category     String // CatKey from src/lib/directory.ts
+  kind         String // e.g. "Furnished apartment"
+  city         String
+  area         String
+  blurb        String
+  about        String
+  price        String   @default("Price on request")
+  responds     String   @default("Usually replies within a day")
+  languages    String   @default("English") // comma-separated
+  images       String   @default("[]") // JSON array of image paths
   // Contact details are only shown after the disclaimer, with a reference code
-  phone       String?
-  whatsapp    String?
-  email       String?
-  status      String   @default("draft") // draft | in_review | verified | hidden
+  phone        String?
+  whatsapp     String?
+  email        String?
+  status       String   @default("draft") // draft | in_review | verified | hidden
   /// Contact through the concierge only (issue #132): the site never shows the contact details and offers no direct
   /// contact; visitors send a concierge request about the business instead. On for lawyers.
-  mediated     Boolean @default(false)
+  mediated     Boolean  @default(false)
   /// available | limited | unavailable (src/lib/availability.ts)
-  availability String  @default("available")
-  isExample   Boolean  @default(false) // design placeholder, not a real business
-  rating      Float?
-  reviewCount Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  availability String   @default("available")
+  isExample    Boolean  @default(false) // design placeholder, not a real business
+  rating       Float?
+  reviewCount  Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   credentials       Credential[]
   enquiries         Enquiry[]
@@ -163,6 +163,8 @@ model Enquiry {
   userId        String?
   user          User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt     DateTime  @default(now())
+
+  deals ConciergeDeal[]
 
   @@index([userId])
   @@index([businessId, visitorHash, createdAt])
@@ -287,18 +289,18 @@ model Review {
 
 /// A visitor's own account (issue #82). Signing in is by a code sent to the email: there is no password.
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique // stored lower-case
-  name          String?
-  phone         String?
-  createdAt     DateTime  @default(now())
-  lastSignInAt  DateTime?
+  id             String    @id @default(cuid())
+  email          String    @unique // stored lower-case
+  name           String?
+  phone          String?
+  createdAt      DateTime  @default(now())
+  lastSignInAt   DateTime?
   /// How they last signed in: "email" (a code) or "google" (issue #136).
   lastSignInWith String?
   /// Google's account id ("sub") once they've signed in with Google; the same account as their email code.
-  googleSub     String?   @unique
+  googleSub      String?   @unique
   // Sessions signed before this time are refused ("sign out everywhere", account deletion).
-  sessionsSince DateTime  @default(now())
+  sessionsSince  DateTime  @default(now())
 
   saved             SavedBusiness[]
   enquiries         Enquiry[]
@@ -354,26 +356,61 @@ model Membership {
 
 /// A deal the concierge closed between a customer and a business (issue #84). The Plug's fee is a share of the agreed
 /// value from each side; the deal itself is paid directly between them, never through The Plug.
+/// A deal agreed between a customer and a business (issues #84, #144). "concierge": arranged by the concierge, on a
+/// concierge request; both sides may pay a fee. "direct": the customer contacted the business themselves (an enquiry
+/// with a PLG code); only the business pays.
 model ConciergeDeal {
-  id           String           @id @default(cuid())
-  requestId    String
-  // Kept while fees exist: a request with a recorded deal can't be deleted.
-  request      ConciergeRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
-  businessId   String?
-  business     Business?        @relation(fields: [businessId], references: [id], onDelete: SetNull)
-  businessName String // as it was when recorded; the business may not be listed
-  description  String
-  valuePesewas Int // the agreed price of the deal, in pesewas (GHS)
+  id                  String            @id @default(cuid())
+  kind                String            @default("concierge") // concierge | direct
+  requestId           String?
+  // Kept while fees exist: a request or enquiry with a recorded deal can't be deleted.
+  request             ConciergeRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  enquiryId           String?
+  enquiry             Enquiry?          @relation(fields: [enquiryId], references: [id], onDelete: Restrict)
+  // The customer, for the thank-you email with the deal's summary (#144), whether or not they pay a fee.
+  customerName        String?
+  customerEmail       String?
+  customerPhone       String?
+  // The unguessable part of the customer's /deal/<token> link: confirm the deal and review, or report an issue.
+  customerToken       String?           @unique
+  customerStatus      String            @default("awaiting") // awaiting | confirmed | disputed
+  customerRespondedAt DateTime?
+  thanksSentAt        DateTime?
+  reminderSentAt      DateTime?
+  issues              DealIssue[]
+  businessId          String?
+  business            Business?         @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  businessName        String // as it was when recorded; the business may not be listed
+  description         String
+  valuePesewas        Int // the agreed price of the deal, in pesewas (GHS)
   // Rates in basis points (1000 = 10%), stored so later changes to the rates don't alter old deals.
-  customerRate Int
-  businessRate Int
-  recordedById String?
-  recordedBy   Admin?           @relation(fields: [recordedById], references: [id], onDelete: SetNull)
-  createdAt    DateTime         @default(now())
-  fees         ConciergeFee[]
+  customerRate        Int
+  businessRate        Int
+  recordedById        String?
+  recordedBy          Admin?            @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt           DateTime          @default(now())
+  fees                ConciergeFee[]
 
   @@index([requestId])
+  @@index([enquiryId])
   @@index([createdAt])
+}
+
+/// A problem a customer reported about a deal (#144): private to The Plug, worked in Admin › Inbox › Issues.
+model DealIssue {
+  id        String        @id @default(cuid())
+  ref       String        @unique // ISS-XXXX-XXXX
+  dealId    String
+  deal      ConciergeDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  category  String // price | not_delivered | quality | conduct | fee | other (src/lib/deals.ts)
+  details   String
+  name      String?
+  email     String?
+  status    String        @default("new") // new | in_progress | resolved
+  notes     String?
+  createdAt DateTime      @default(now())
+
+  @@index([status, createdAt])
 }
 
 /// One side's fee on a deal (issue #84), paid through a Paystack link the site emails.
