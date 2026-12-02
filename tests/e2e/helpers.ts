@@ -23,7 +23,8 @@ function actionId(name: string) {
 }
 
 /** A made-up visitor address, so each test file has its own spam-protection counters. */
-export const visitor = () => `198.51.100.${Math.floor(Math.random() * 250) + 1}`;
+/** A made-up visitor address. Drawn from millions, so two tests running at once never share one (and its limits). */
+export const visitor = () => `10.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}`;
 
 export type ActResult = { status: number; redirect: string | null; cookie: string | null; result: Record<string, unknown> | null };
 
