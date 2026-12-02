@@ -59,6 +59,14 @@ export const SERVICE_SEED: Partial<Record<CatKey, ServiceSeed[]>> = {
     { slug: "real-estate", name: "Real estate", description: "Property developments and land.", image: "/images/svc-real-estate.jpg" },
     { slug: "ngos-charities", name: "NGOs & charities", description: "Registered non-profits to support or volunteer with.", image: "/images/invest-4.jpg" },
   ],
+  // Private emergency providers (issue #150). Each slug matches an emergency service in src/lib/emergency.ts.
+  emergency: [
+    { slug: "ambulance", name: "Private ambulances", description: "Private ambulance services that come to you, alongside the National Ambulance Service.", image: "/images/emergency.jpg" },
+    { slug: "hospital", name: "Private hospitals & clinics", description: "Private hospitals and clinics with an emergency unit.", image: "/images/emergency-2.jpg" },
+    { slug: "pharmacy", name: "Pharmacies", description: "Pharmacies open late or 24 hours.", image: "/images/emergency-3.jpg" },
+    { slug: "security", name: "Private security", description: "Guards, alarm response and patrols from licensed security companies.", image: "/images/emergency-4.jpg" },
+    { slug: "towing", name: "Towing & breakdown", description: "Recovery trucks and roadside repair when your car breaks down.", image: "/images/special-2.jpg" },
+  ],
   classifieds: [
     { slug: "phones-electronics", name: "Phones & electronics", description: "New and certified used phones, laptops and accessories.", image: "/images/classifieds-2.jpg" },
     { slug: "clothing-fashion", name: "Clothing & fashion", description: "Ready-to-wear, tailoring and local fabrics.", image: "/images/classifieds-3.jpg" },

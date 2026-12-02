@@ -4,6 +4,12 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Changed
+- **Emergency by category** (#150): Health, Security, Fire & rescue, Roadside, Disaster, Utilities and Embassies, each with its services (for example Health: Ambulance, Hospitals & clinics, Pharmacies). Pick a category and a city.
+  - Each service shows the government numbers we verified and **private providers** (private ambulances, security companies, towing), listed as businesses in the Emergency category.
+  - Providers can be called straight away or sent a **request that goes directly to them**: no reference code, no commission.
+  - The DOVVSU helpline now sits under Security › Violence & abuse, and NADMO under Disasters & floods.
+
 ## [0.20.0] - 2026-12-02
 
 ### Added
