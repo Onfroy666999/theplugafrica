@@ -9,7 +9,7 @@ import { Select } from "@/components/ui/Select";
 import { Sheet, SheetTitle } from "@/components/ui/Sheet";
 import { Switch } from "@/components/ui/Switch";
 import { call } from "@/lib/call";
-import { EMERGENCY_CITIES, EMERGENCY_SERVICES, NATIONWIDE, telHref } from "@/lib/emergency";
+import { EMERGENCY_CITIES, EMERGENCY_SERVICES, NATIONWIDE, emergencyServiceLabel, telHref } from "@/lib/emergency";
 import { confirmEmergency, deleteEmergency, saveEmergency } from "../../emergency-actions";
 import { useCan } from "../AdminContext";
 import { Empty, Panel } from "../ui";
@@ -31,9 +31,10 @@ export type Contact = {
 };
 
 const CITY_OPTIONS = [{ value: NATIONWIDE, label: "All of Ghana" }, ...EMERGENCY_CITIES.map((c) => ({ value: c, label: c }))];
-const SERVICE_OPTIONS = EMERGENCY_SERVICES.map((s) => ({ value: s.value, label: s.label }));
+// Grouped by category (#150): "Health › Ambulance".
+const SERVICE_OPTIONS = EMERGENCY_SERVICES.map((s) => ({ value: s.value, label: emergencyServiceLabel(s.value) }));
 const cityLabel = (c: string) => (c ? c : "All of Ghana");
-const serviceLabel = (s: string) => EMERGENCY_SERVICES.find((x) => x.value === s)?.label ?? s;
+const serviceLabel = emergencyServiceLabel;
 
 export function EmergencyManager({ contacts }: { contacts: Contact[] }) {
   const canEdit = useCan("edit");

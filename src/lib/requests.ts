@@ -51,6 +51,8 @@ const MODES_BY_CATEGORY: Partial<Record<CatKey, ServiceMode[]>> = {
   "new-business": ["remote", "my_place", "elsewhere"],
   "invest-ngos": ["remote", "their_place", "elsewhere"],
   classifieds: ["their_place", "elsewhere", "my_place"],
+  // Emergency providers come to you, or meet you where it happened (a breakdown on the road): #150.
+  emergency: ["my_place", "elsewhere", "their_place"],
 };
 const ALL_MODES: ServiceMode[] = ["my_place", "their_place", "elsewhere", "remote"];
 

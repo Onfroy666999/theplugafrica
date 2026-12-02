@@ -82,3 +82,46 @@ describe("emergency numbers", () => {
     expect(await db.auditLog.count({ where: { action: "emergency.delete", createdAt: { gte: started } } })).toBe(1);
   });
 });
+
+// Categories and private providers (issue #150): a provider in the Emergency category shows under its service with
+// its number to call and a request that goes straight to it; a concierge-only one never shows its number.
+describe("private emergency providers", () => {
+  const tag = Math.random().toString(36).slice(2, 7);
+  const PROVIDER = `E2E Rescue Towing ${tag}`;
+  const HIDDEN = `E2E Quiet Guards ${tag}`;
+  const PROVIDER_EMAIL = `towing-${tag}@example.test`;
+  const ids: string[] = [];
+
+  beforeAll(async () => {
+    const towing = await db.service.findUniqueOrThrow({ where: { category_slug: { category: "emergency", slug: "towing" } } });
+    const security = await db.service.findUniqueOrThrow({ where: { category_slug: { category: "emergency", slug: "security" } } });
+    const base = { category: "emergency", city: "Accra", area: "Spintex", blurb: "x", about: "x", status: "verified", images: "[]" };
+    ids.push((await db.business.create({ data: { ...base, slug: `e2e-towing-${tag}`, name: PROVIDER, kind: "Recovery truck", phone: "+233 24 555 0150", email: PROVIDER_EMAIL, services: { connect: { id: towing.id } } } })).id);
+    ids.push((await db.business.create({ data: { ...base, slug: `e2e-guards-${tag}`, name: HIDDEN, kind: "Security company", phone: "+233 24 555 0151", mediated: true, services: { connect: { id: security.id } } } })).id);
+  });
+
+  afterAll(async () => {
+    await db.enquiry.deleteMany({ where: { businessId: { in: ids } } });
+    await db.business.deleteMany({ where: { id: { in: ids } } });
+  });
+
+  it("lists providers on the Emergency page with their number, but never a concierge-only one's", async () => {
+    const html = (await page("/emergency")).html.replace(/<!-- -->/g, "");
+    expect(html).toContain(PROVIDER);
+    expect(html).toContain("+233 24 555 0150");
+    expect(html).toContain(HIDDEN);
+    expect(html).not.toContain("+233 24 555 0151");
+  });
+
+  it("sends a request straight to the provider", async () => {
+    const r = await act("sendBusinessRequest", [`e2e-towing-${tag}`, form({ name: "E2E Stranded Driver", phone: "0240000150", city: "Accra", message: "Broken down on the Spintex Road, need a tow now.", serviceMode: "elsewhere", meetingPlace: "Spintex Road, near the Shell station" })], { ip: visitor() });
+    expect(r.result).toMatchObject({ ok: true });
+    expect(await db.enquiry.count({ where: { businessId: ids[0], kind: "request" } })).toBe(1);
+  });
+
+  it("files numbers under the new services", async () => {
+    const r = await act("saveEmergency", [entry({ name: "E2E Abuse Helpline", service: "violence", verified: "false" })], { cookie: owner, at: "/admin/emergency", ip });
+    expect(r.result).toMatchObject({ ok: true });
+    expect((await page("/admin/emergency", owner)).html).toContain("Security › Violence &amp; abuse");
+  });
+});

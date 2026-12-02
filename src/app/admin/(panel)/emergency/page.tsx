@@ -29,7 +29,7 @@ export default async function EmergencyAdmin() {
   const verified = contacts.filter((c) => c.verified).length;
   return (
     <>
-      <PageHeader title="Emergency numbers" sub={`${verified} of ${contacts.length} verified. Only verified numbers appear on the Emergency page, with their source and date.`} />
+      <PageHeader title="Emergency numbers" sub={`${verified} of ${contacts.length} verified. Only verified numbers appear on the Emergency page, with their source and date. Private providers (ambulances, security, towing) are businesses: add them in Businesses with the category Emergency.`} />
       <EmergencyManager contacts={contacts} />
     </>
   );

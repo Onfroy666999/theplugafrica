@@ -167,7 +167,8 @@ export const getCat = (key: string) => CATS.find((c) => c.key === key);
 export const isConciergeCat = (key: string) => getCat(key)?.concierge === true;
 
 /** Categories that hold business listings: Explore filters, the business form and the waitlist. */
-export const LISTING_CATS = CATS.filter((c) => c.key !== "emergency" && (!c.concierge || !!c.listingServices?.length));
+// Emergency holds private providers (private ambulances, security, towing: #150), shown on /emergency.
+export const LISTING_CATS = CATS.filter((c) => !c.concierge || !!c.listingServices?.length);
 
 /**
  * Whether a service lists businesses (true) or is delivered by The Plug itself (false). Every service in a listing

@@ -4,14 +4,14 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
-import { EMERGENCY_SERVICES, EmergencySchema } from "@/lib/emergency";
+import { EmergencySchema, emergencyServiceLabel } from "@/lib/emergency";
 
 // Emergency numbers (issue #11). Editors and owners add and check them; only owners delete.
 
 type Result = { ok: true; id: string } | { ok: false; error: string; field?: string };
 
 const where = (city: string | null) => city ?? "all of Ghana";
-const serviceLabel = (v: string) => EMERGENCY_SERVICES.find((s) => s.value === v)?.label ?? v;
+const serviceLabel = emergencyServiceLabel;
 const refresh = () => {
   revalidatePath("/emergency");
   revalidatePath("/admin/emergency");
