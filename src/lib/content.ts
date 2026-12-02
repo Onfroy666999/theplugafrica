@@ -364,7 +364,7 @@ export const CONCIERGE_SERVICE_CONTENT: Record<string, ConciergeServiceContent> 
   },
 
   "new-business/legal": {
-    browse: { label: "Browse verified lawyers", href: "/explore/new-business/lawyers" },
+    browse: { label: "See the lawyers", href: "#listed" },
     welcome: "Legal help for your business, from a licensed lawyer, without the chasing.",
     intro:
       "Most business problems that turn legal start small: a contract signed without being read properly, a lease with a clause nobody explained, a supplier who won't pay. We find a licensed lawyer who handles your kind of matter, agree the scope and the fees with you up front, and follow the work through until it's done. The Plug isn't a law firm and doesn't give legal advice itself: the lawyer does, and we keep things moving.",

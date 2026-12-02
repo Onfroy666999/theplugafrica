@@ -11,10 +11,10 @@ describe("lawyers in Business (issue #132)", () => {
     expect(listsBusinesses("nope", "x")).toBe(false);
   });
 
-  it("offers Business in the business form, and never Emergency", () => {
+  it("offers Business in the business form, and Emergency for private providers (#150)", () => {
     const keys = LISTING_CATS.map((c) => c.key);
     expect(keys).toContain("new-business");
-    expect(keys).not.toContain("emergency");
+    expect(keys).toContain("emergency");
   });
 
   it("reads availability, defaulting to available", () => {

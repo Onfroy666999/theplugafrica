@@ -1,17 +1,85 @@
-// Emergency numbers (issue #11): services, validation and the "verified" rules. Pure, so the admin, the public page
-// and the unit tests share one copy. Numbers are only public once someone on the team has checked them.
+// Emergency help (issues #11, #149): categories with services inside. Each service has government numbers the team
+// verified (EmergencyContact) and, where they exist, private providers listed as businesses in the Emergency category
+// (a Service with the same slug). Requests to a private provider go straight to it, with no commission. Pure, so the
+// admin, the public page and the unit tests share one copy.
 import { z } from "zod";
 
+export const EMERGENCY_CATEGORIES = [
+  {
+    key: "health",
+    label: "Health",
+    line: "Ambulances, hospitals with an emergency unit, and pharmacies open late.",
+    services: [
+      { value: "ambulance", label: "Ambulance", hint: "National Ambulance Service and private ambulances" },
+      { value: "hospital", label: "Hospitals & clinics", hint: "Hospitals and clinics with an emergency unit" },
+      { value: "pharmacy", label: "Pharmacies", hint: "Late-night and 24-hour pharmacies" },
+    ],
+  },
+  {
+    key: "security",
+    label: "Security",
+    line: "Police, help with violence and abuse, and private security.",
+    services: [
+      { value: "police", label: "Police", hint: "Ghana Police Service" },
+      { value: "violence", label: "Violence & abuse", hint: "Help for domestic violence and abuse, including of children" },
+      { value: "security", label: "Private security", hint: "Guards, alarm response and patrols" },
+    ],
+  },
+  {
+    key: "fire",
+    label: "Fire & rescue",
+    line: "Fires, people trapped, and rescues.",
+    services: [{ value: "fire", label: "Fire & rescue", hint: "Ghana National Fire Service" }],
+  },
+  {
+    key: "roadside",
+    label: "Roadside",
+    line: "Breakdowns, towing and accidents on the road.",
+    services: [{ value: "towing", label: "Towing & breakdown", hint: "Recovery trucks and roadside repair" }],
+  },
+  {
+    key: "disaster",
+    label: "Disaster",
+    line: "Floods, building collapses and other disasters.",
+    services: [{ value: "disaster", label: "Disasters & floods", hint: "National Disaster Management Organisation (NADMO)" }],
+  },
+  {
+    key: "utilities",
+    label: "Utilities",
+    line: "Power cuts, dangerous cables, burst water mains and gas leaks.",
+    services: [
+      { value: "power", label: "Electricity faults", hint: "Fallen cables, sparks and power cuts" },
+      { value: "water", label: "Water", hint: "Burst mains and no supply" },
+      { value: "gas", label: "Gas leaks", hint: "Leaks and gas emergencies" },
+    ],
+  },
+  {
+    key: "embassies",
+    label: "Embassies",
+    line: "Consular help for foreign nationals: lost passports, arrests, emergencies abroad.",
+    services: [{ value: "embassy", label: "Embassies", hint: "Consular help for foreign nationals" }],
+  },
+] as const;
+
+export type EmergencyCategory = (typeof EMERGENCY_CATEGORIES)[number]["key"];
+
+/**
+ * Every service, in page order, with its category. "other" catches anything not filed yet. The values are also the
+ * slugs of the Emergency category's services that private providers are listed under (src/lib/taxonomy.ts).
+ */
 export const EMERGENCY_SERVICES = [
-  { value: "ambulance", label: "Ambulance", hint: "National Ambulance Service" },
-  { value: "police", label: "Police", hint: "Ghana Police Service" },
-  { value: "fire", label: "Fire", hint: "Ghana National Fire Service" },
-  { value: "hospital", label: "Hospitals", hint: "Hospitals with an emergency unit" },
-  { value: "embassy", label: "Embassies", hint: "Consular help for foreign nationals" },
-  { value: "pharmacy", label: "Pharmacies", hint: "Late-night and 24-hour pharmacies" },
-  { value: "other", label: "Other", hint: "Other emergency help" },
+  ...EMERGENCY_CATEGORIES.flatMap((c) => c.services.map((s) => ({ ...s, category: c.key as string }))),
+  { value: "other", label: "Other", hint: "Other emergency help", category: "other" },
 ] as const;
 export type EmergencyService = (typeof EMERGENCY_SERVICES)[number]["value"];
+
+export const emergencyService = (v: string) => EMERGENCY_SERVICES.find((s) => s.value === v);
+/** "Health › Ambulance", for the admin's pickers. */
+export const emergencyServiceLabel = (v: string) => {
+  const s = emergencyService(v);
+  const c = EMERGENCY_CATEGORIES.find((x) => x.key === s?.category);
+  return s ? (c && c.services.length > 1 ? `${c.label} › ${s.label}` : s.label) : v;
+};
 
 /** Cities on the Emergency page; "" means the whole country. */
 export const EMERGENCY_CITIES = ["Accra", "Kumasi", "Takoradi", "Tamale"] as const;

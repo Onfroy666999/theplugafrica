@@ -206,7 +206,8 @@ function ContactSteps({ l }: { l: Listing }) {
 }
 
 /** "Send a request through The Plug" (issue #50): the details are stored with a reference code and passed to the business. */
-function RequestForm({ l }: { l: Listing }) {
+/** A request sent straight to the business (issue #50); also used for emergency providers on /emergency (#150). */
+export function RequestForm({ l }: { l: Pick<Listing, "slug" | "name" | "cat" | "city" | "kind" | "services"> }) {
   const [ref, setRef] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

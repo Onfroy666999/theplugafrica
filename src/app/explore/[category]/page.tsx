@@ -9,7 +9,7 @@ import { ConciergeTrust, FaqSection, HelpBand, TrustAndTips, WhoFor } from "@/co
 import { LinkButton } from "@/components/ui/Button";
 import { CATEGORY_CONTENT } from "@/lib/content";
 import { getCategoryServices } from "@/lib/data";
-import { getCat } from "@/lib/directory";
+import { getCat, listedOn } from "@/lib/directory";
 import { pageMeta } from "@/lib/site";
 import { getSiteImages } from "@/lib/site-images-server";
 
@@ -75,7 +75,7 @@ export default async function CategoryPage({ params }: Props) {
             {cat.concierge ? "Pick a service to see what's included, what you'll need and how to start." : "Pick a service to see the verified businesses that offer it."}
           </p>
           {services.length ? (
-            <ServiceGrid category={cat.key} services={services} concierge={cat.concierge} />
+            <ServiceGrid category={cat.key} services={services.filter((s) => !listedOn(cat.key, s.slug))} concierge={cat.concierge} />
           ) : (
             <div className="rounded-panel bg-cream p-10 text-center">
               <p className="font-heading text-[20px] font-bold text-navy">Services are being added</p>
