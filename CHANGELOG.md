@@ -4,6 +4,8 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-02
+
 ### Added
 - **Business onboarding** (#154): businesses now get themselves listed.
   - The **waitlist email** sets out the three steps, the documents to email to hello@theplugafrica.org with their reference, links to the business agreement and our Terms, and a **Start getting listed** button. An email address is now required on the waitlist (it's how the owner signs in).
