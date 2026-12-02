@@ -90,7 +90,7 @@ async function feesCsv(admin: { id: string; name: string }, show: string) {
     where,
     orderBy: { createdAt: "desc" },
     take: MAX_ROWS,
-    include: { deal: { include: { request: { select: { ref: true } } } } },
+    include: { deal: { include: { request: { select: { ref: true } }, enquiry: { select: { ref: true } } } } },
   });
   const ghs = (p: number) => (p / 100).toFixed(2);
   const date = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
@@ -99,7 +99,7 @@ async function feesCsv(admin: { id: string; name: string }, show: string) {
     rows.map((f) => [
       f.ref,
       date(f.createdAt),
-      f.deal.request.ref,
+      f.deal.request?.ref ?? f.deal.enquiry?.ref ?? "",
       f.deal.description,
       f.deal.businessName,
       ghs(f.deal.valuePesewas),

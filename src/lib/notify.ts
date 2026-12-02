@@ -157,3 +157,17 @@ export function notifyNewMember(u: { email: string; name: string | null }) {
     });
   });
 }
+
+/** A customer reported a problem with a deal (issue #144): private to the team, who follow up with both sides. */
+export function notifyDealIssue(r: { ref: string; category: string; details: string; name: string | null; email: string | null; deal: { ref: string; description: string; businessName: string; value: string } }) {
+  later(async () => {
+    await teamAlert(
+      `Issue reported ${r.ref}: ${r.deal.businessName}`,
+      "A customer reported an issue with a deal",
+      `${r.name ?? "A customer"} reported a problem with their deal with ${r.deal.businessName}. Only the team sees this: contact both sides and follow up.`,
+      [["Issue", r.ref], ["What's wrong", r.category], ["Details", r.details], ["Deal", `${r.deal.description} · ${r.deal.value}`], ["Their reference", r.deal.ref], ["Customer", r.name], ["Email", r.email]],
+      "/admin/issues",
+      r.email,
+    );
+  });
+}

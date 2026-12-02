@@ -42,6 +42,8 @@ export type AuditAction =
   | "fee.paid"
   | "fee.waive"
   | "fee.cancel"
+  | "issue.status"
+  | "issue.notes"
   | "site_photo.update"
   | "site_photo.reset";
 

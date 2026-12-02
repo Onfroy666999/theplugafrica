@@ -8,6 +8,7 @@ import { paystackKeySet } from "@/lib/paystack";
 import { can } from "@/lib/roles";
 import { Empty, PageHeader, Panel, StatCard, fmtDate } from "../ui";
 import { FeeControls } from "./FeeControls";
+import { customerStatusLabel, dealKindLabel } from "@/lib/deals";
 
 type SP = Promise<{ show?: string }>;
 const SHOW = [
@@ -30,7 +31,7 @@ export default async function Fees({ searchParams }: { searchParams: SP }) {
       where: show ? { fees: { some: feeWhere } } : {},
       orderBy: { createdAt: "desc" },
       take: 200,
-      include: { fees: { orderBy: { party: "desc" } }, request: { select: { ref: true, name: true } }, recordedBy: { select: { name: true } } },
+      include: { fees: { orderBy: { party: "desc" } }, request: { select: { ref: true, name: true } }, enquiry: { select: { ref: true } }, recordedBy: { select: { name: true } }, _count: { select: { issues: true } } },
     }),
     db.conciergeFee.aggregate({ where: { status: "due" }, _sum: { amountPesewas: true }, _count: true }),
     db.conciergeFee.aggregate({ where: { status: "paid" }, _sum: { amountPesewas: true }, _count: true }),
@@ -42,8 +43,8 @@ export default async function Fees({ searchParams }: { searchParams: SP }) {
   return (
     <>
       <PageHeader
-        title="Concierge fees"
-        sub={`The Plug's share of each deal the concierge closes: 10% from the customer and 10% from the business. Record a deal from its concierge request.${paystackKeySet() ? "" : " Paystack isn't connected yet: pay links show the fee but can't take payment, so mark fees paid when they're settled another way."}`}
+        title="Deals and fees"
+        sub={`The Plug's share of each deal: through the concierge, 10% from the customer and 10% from the business; direct, 10% from the business only. Record a deal from its concierge request or enquiry.${paystackKeySet() ? "" : " Paystack isn't connected yet: pay links show the fee but can't take payment, so mark fees paid when they're settled another way."}`}
         action={can(admin.role, "team") ? <a href={`/admin/export/fees${show ? `?show=${show}` : ""}`} className="press flex h-10 items-center rounded-full border border-navy/15 bg-white px-4 text-[14px] font-medium text-navy hover:border-navy/35">Download spreadsheet</a> : undefined}
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
@@ -77,10 +78,19 @@ export default async function Fees({ searchParams }: { searchParams: SP }) {
                     {d.description} <span className="font-normal text-navy/65">· {d.businessName} · {formatGhs(d.valuePesewas)}</span>
                   </p>
                   <p className="text-[13px] text-navy/65">
-                    <span className="font-mono">{d.request.ref}</span> · {d.request.name} · {fmtDate(d.createdAt)}
+                    <span className="font-mono">{d.request?.ref ?? d.enquiry?.ref}</span> · {d.customerName ?? d.request?.name ?? "Customer"} · {fmtDate(d.createdAt)}
                     {d.recordedBy && <> · by {d.recordedBy.name}</>}
                   </p>
                 </div>
+                {/* How it was arranged, and what the customer said about it (#144). */}
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+                  <span className="rounded-full bg-navy/[0.06] px-2.5 py-0.5 font-semibold text-navy/75">{dealKindLabel(d.kind)}</span>
+                  <span className={`rounded-full px-2.5 py-0.5 font-semibold ${d.customerStatus === "confirmed" ? "bg-ok-soft text-ok" : d.customerStatus === "disputed" ? "bg-ember-soft text-ember" : "bg-warn-soft text-warn"}`}>
+                    {customerStatusLabel(d.customerStatus)}
+                  </span>
+                  {d._count.issues > 0 && <Link href="/admin/issues" className="font-semibold text-ember underline-offset-4 hover:underline">{d._count.issues} {d._count.issues === 1 ? "issue" : "issues"}</Link>}
+                  <span className="text-navy/60">{d.thanksSentAt ? `Summary emailed ${fmtDate(d.thanksSentAt)}` : d.customerEmail ? "Summary not emailed" : "No customer email"}</span>
+                </p>
                 <ul className="mt-3 grid gap-3 md:grid-cols-2">
                   {d.fees.map((f) => {
                     const late = isOverdue(f, now);

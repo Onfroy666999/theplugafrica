@@ -4,6 +4,18 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-02
+
+### Added
+- **Deals for everyone, direct or through the concierge** (#144). The team records a direct deal from its enquiry (PLG reference): only the business pays its 10%; the customer pays The Plug nothing.
+- **The customer's thank-you email** when a deal is recorded (#144): thanks for using The Plug Africa, the summary (business, what for, the agreed price paid directly to the business, The Plug's fee to them if any, the total), a pay link when a fee is due, and links to confirm the deal or report an issue.
+- **/deal/<link>** (#144): the customer confirms the deal and leaves a review (no code to type), or reports an issue (price not as agreed, not delivered, quality, conduct, fee, other).
+- **Admin › Inbox › Issues** (#144): reported issues, private to the team, with status and notes; the team is emailed for each.
+
+### Changed
+- Admin › Money › **Deals & fees** shows how each deal was arranged, whether the customer confirmed it or reported an issue, and whether the summary was emailed.
+- Terms: a direct deal costs the customer nothing; businesses record and pay their fee on deals from The Plug.
+
 ## [0.19.0] - 2026-11-30
 
 ### Added
