@@ -14,13 +14,14 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
-  const [enq, cnc, wl, msg, rev, fees] = await Promise.all([
+  const [enq, cnc, wl, msg, rev, fees, issues] = await Promise.all([
     db.enquiry.count({ where: { status: "new" } }),
     db.conciergeRequest.count({ where: { status: "new" } }),
     db.waitlistEntry.count({ where: { status: "new" } }),
     db.contactMessage.count({ where: { status: "new" } }),
     db.review.count({ where: { status: "pending" } }),
     db.conciergeFee.count({ where: { status: "due" } }),
+    db.dealIssue.count({ where: { status: "new" } }),
   ]);
   // Six entries instead of fifteen links: related pages share a tab bar along the top.
   const sections: NavSection[] = [
@@ -42,12 +43,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         { href: "/admin/waitlist", label: "Waitlist", count: wl },
         { href: "/admin/messages", label: "Messages", count: msg },
         { href: "/admin/reviews", label: "Reviews", count: rev },
+        { href: "/admin/issues", label: "Issues", count: issues },
       ],
     },
     {
       label: "Money",
       tabs: [
-        { href: "/admin/fees", label: "Fees", count: fees },
+        { href: "/admin/fees", label: "Deals & fees", count: fees },
         { href: "/admin/members", label: "Members" },
       ],
     },

@@ -19,11 +19,18 @@ function token() {
 }
 
 export const payUrl = (t: string) => `${SITE_URL}/pay/${t}`;
+/** The customer's page for a deal: confirm it and review, or report an issue (#144). */
+export const dealUrl = (t: string) => `${SITE_URL}/deal/${t}`;
 
 type Party = { name: string; email: string | null; phone: string | null };
 
 export type DealInput = {
-  requestId: string;
+  /** concierge: on a concierge request; direct: on an enquiry, only the business pays (#144). */
+  kind: "concierge" | "direct";
+  requestId: string | null;
+  enquiryId: string | null;
+  /** Who gets the thank-you email with the summary, whether or not they pay a fee. */
+  customerContact: Party;
   businessId: string | null;
   businessName: string;
   description: string;
@@ -43,7 +50,13 @@ export async function createDeal(d: DealInput) {
   fees.splice(0, fees.length, ...fees.filter((f) => f.amountPesewas > 0));
   return db.conciergeDeal.create({
     data: {
+      kind: d.kind,
       requestId: d.requestId,
+      enquiryId: d.enquiryId,
+      customerName: d.customerContact.name,
+      customerEmail: d.customerContact.email,
+      customerPhone: d.customerContact.phone,
+      customerToken: token(),
       businessId: d.businessId,
       businessName: d.businessName,
       description: d.description,
@@ -53,8 +66,49 @@ export async function createDeal(d: DealInput) {
       recordedById: d.recordedById,
       fees: { create: fees.map((f) => ({ ...f, ref: makeRef("FEE"), token: token() })) },
     },
-    include: { fees: true, request: { select: { ref: true } } },
+    include: { fees: true, request: { select: { ref: true } }, enquiry: { select: { ref: true } } },
   });
+}
+
+/** The reference the customer knows the deal by: their concierge request (CNC-) or their contact (PLG-). */
+export const dealRef = (d: { request: { ref: string } | null; enquiry: { ref: string } | null }) => d.request?.ref ?? d.enquiry?.ref ?? "";
+
+/**
+ * The customer's email when a deal is recorded (#144): thanks, the summary with what it cost them, a pay link if they
+ * owe The Plug a fee, and links to confirm the deal (then review) or report an issue. Returns whether it was sent.
+ */
+export async function sendDealThanks(dealId: string) {
+  const d = await db.conciergeDeal.findUnique({
+    where: { id: dealId },
+    include: { fees: { where: { party: "customer", status: { in: ["due", "paid"] } } }, request: { select: { ref: true } }, enquiry: { select: { ref: true } } },
+  });
+  if (!d?.customerEmail || !d.customerToken) return false;
+  const fee = d.fees[0];
+  const first = d.customerName?.split(" ")[0];
+  const ref = dealRef(d);
+  const sent = await sendEmail({
+    to: d.customerEmail,
+    subject: `Thank you for using The Plug Africa: ${d.description} (${ref})`,
+    ...layout({
+      heading: "Thank you for working with The Plug Africa",
+      intro: `${first ? `${first}, here` : "Here"}'s a summary of your deal with ${d.businessName}. Please check it's right: it helps us keep every business on The Plug honest.`,
+      rows: [
+        ["Business", d.businessName],
+        ["For", d.description],
+        ["Agreed price", `${formatGhs(d.valuePesewas)} (paid directly to ${d.businessName})`],
+        ["The Plug's fee to you", fee ? `${formatGhs(fee.amountPesewas)} (${percentLabel(d.customerRate)}${fee.status === "paid" ? ", paid" : ""})` : "None"],
+        ["What it cost you in total", formatGhs(d.valuePesewas + (fee?.amountPesewas ?? 0))],
+        ["How it was arranged", d.kind === "direct" ? "You contacted the business through The Plug" : "Through The Plug concierge"],
+        ["Your reference", ref],
+      ],
+      button: fee?.status === "due" ? { label: `Pay The Plug's fee: ${formatGhs(fee.amountPesewas)}`, href: payUrl(fee.token) } : { label: "Yes, this is right", href: dealUrl(d.customerToken) },
+      secondary: fee?.status === "due" ? { label: "Check the deal or report an issue", href: dealUrl(d.customerToken) } : { label: "Report an issue", href: `${dealUrl(d.customerToken)}?issue=1` },
+      footer:
+        "Something not right, like a price that isn't what you agreed? Use the link above and tell us: only The Plug's team sees it, and we'll follow up. Once the work is done, you can also leave a review there.",
+    }),
+  });
+  if (sent) await db.conciergeDeal.update({ where: { id: d.id }, data: { thanksSentAt: new Date() } });
+  return sent;
 }
 
 type FeeWithDeal = {
@@ -65,7 +119,17 @@ type FeeWithDeal = {
   name: string;
   email: string | null;
   amountPesewas: number;
-  deal: { description: string; businessName: string; valuePesewas: number; customerRate: number; businessRate: number; request: { ref: string; name: string } };
+  deal: {
+    kind: string;
+    description: string;
+    businessName: string;
+    valuePesewas: number;
+    customerRate: number;
+    businessRate: number;
+    customerName: string | null;
+    request: { ref: string; name: string } | null;
+    enquiry: { ref: string } | null;
+  };
 };
 
 /** Emails one side its fee with the pay link. Returns false if there's no address or sending failed. */
@@ -73,11 +137,14 @@ export async function sendFeeEmail(f: FeeWithDeal) {
   if (!f.email) return false;
   const d = f.deal;
   const rate = percentLabel(f.party === "customer" ? d.customerRate : d.businessRate);
-  const customerFirst = d.request.name.split(" ")[0];
+  const customerFirst = (d.customerName ?? d.request?.name ?? "a customer").split(" ")[0];
+  const ref = dealRef(d);
   const intro =
     f.party === "customer"
       ? `Thank you for using The Plug concierge. As agreed before we started, our fee is ${rate} of the agreed price with ${d.businessName}.`
-      : `The Plug concierge introduced ${customerFirst} to ${d.businessName}. As agreed, The Plug's fee is ${rate} of the agreed price.`;
+      : d.kind === "direct"
+        ? `${customerFirst} found ${d.businessName} through The Plug (reference ${ref}) and you agreed a deal. As agreed, The Plug's fee is ${rate} of the agreed price.`
+        : `The Plug concierge introduced ${customerFirst} to ${d.businessName}. As agreed, The Plug's fee is ${rate} of the agreed price.`;
   const sent = await sendEmail({
     to: f.email,
     subject: `${f.party === "customer" ? "Your concierge fee" : "Introduction fee from The Plug"}: ${d.description} (${f.ref})`,
@@ -89,7 +156,7 @@ export async function sendFeeEmail(f: FeeWithDeal) {
         ["Agreed price", formatGhs(d.valuePesewas)],
         [`Fee (${rate})`, formatGhs(f.amountPesewas)],
         ["Fee reference", f.ref],
-        ["Request", d.request.ref],
+        [d.kind === "direct" ? "Customer's reference" : "Request", ref],
       ],
       button: { label: `Pay ${formatGhs(f.amountPesewas)}`, href: payUrl(f.token) },
       footer:
@@ -105,7 +172,14 @@ export async function sendFeeEmail(f: FeeWithDeal) {
 export const feeForEmail = (id: string) =>
   db.conciergeFee.findUnique({
     where: { id },
-    include: { deal: { select: { description: true, businessName: true, valuePesewas: true, customerRate: true, businessRate: true, request: { select: { ref: true, name: true } } } } },
+    include: {
+      deal: {
+        select: {
+          kind: true, description: true, businessName: true, valuePesewas: true, customerRate: true, businessRate: true, customerName: true,
+          request: { select: { ref: true, name: true } }, enquiry: { select: { ref: true } },
+        },
+      },
+    },
   });
 
 /** Opens a Paystack checkout for a fee. Each attempt gets its own Paystack reference; the fee is found by its id. */

@@ -65,10 +65,12 @@ describe("recording a deal", () => {
     customerToken = fees[0].url.split("/pay/")[1];
     businessToken = fees[1].url.split("/pay/")[1];
     expect(customerToken).toMatch(/^[0-9a-f]{32}$/);
-    const list = await emails((l) => l.filter((e) => /concierge fee|Introduction fee/.test(e.subject)).length >= 2);
+    // The customer's fee and pay link come in their thank-you email with the deal's summary (#144).
+    const list = await emails((l) => l.filter((e) => /Thank you for using The Plug Africa|Introduction fee/.test(e.subject)).length >= 2);
     const toCustomer = list.find((e) => e.to.includes(CUSTOMER));
-    expect(toCustomer?.subject).toMatch(/^Your concierge fee: 12-month lease/);
+    expect(toCustomer?.subject).toMatch(/^Thank you for using The Plug Africa: 12-month lease/);
     expect(toCustomer?.text).toContain(`/pay/${customerToken}`);
+    expect(toCustomer?.text).toMatch(/\/deal\/[0-9a-f]{32}/);
     expect(list.find((e) => e.to.includes(BUSINESS))?.subject).toMatch(/^Introduction fee from The Plug/);
   });
 

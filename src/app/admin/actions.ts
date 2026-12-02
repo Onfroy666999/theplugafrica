@@ -351,7 +351,11 @@ export async function deleteInboxItem(kind: InboxKind, id: string): Promise<{ ok
   const cfg = INBOX[kind];
   const before = await inboxRecord(kind, id);
   if (!before) return { ok: true };
-  if (kind === "enquiry") await db.enquiry.delete({ where: { id } });
+  if (kind === "enquiry") {
+    // A direct deal recorded on it (#144) is the record of fees owed or paid: it keeps its enquiry.
+    if (await db.conciergeDeal.count({ where: { enquiryId: id } })) return { ok: false, error: "This enquiry has a recorded deal with fees, so it can't be deleted." };
+    await db.enquiry.delete({ where: { id } });
+  }
   if (kind === "concierge") {
     // A recorded deal is the record of fees owed or paid (#84): it keeps its request.
     if (await db.conciergeDeal.count({ where: { requestId: id } })) return { ok: false, error: "This request has a recorded deal with fees, so it can't be deleted." };

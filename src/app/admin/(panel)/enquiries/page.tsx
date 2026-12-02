@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { LinkButton } from "@/components/ui/Button";
 import { requireAdmin } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { db } from "@/lib/db";
 import { inboxWhere, pageArgs } from "@/lib/inbox";
 import { PAGE_SIZE, filterQuery, parseInboxFilters, recentMonths } from "@/lib/inbox-filters";
@@ -16,8 +18,9 @@ export default async function Enquiries({ searchParams }: { searchParams: SP }) 
   const [admin, sp] = await Promise.all([requireAdmin(), searchParams]);
   const f = parseInboxFilters(sp, values(ENQUIRY_STATUS));
   const where = inboxWhere("enquiry", f, admin.id);
+  const canEdit = can(admin.role, "edit");
   const [rows, total] = await Promise.all([
-    db.enquiry.findMany({ where, ...pageArgs(f), include: { business: { select: { id: true, name: true } } } }),
+    db.enquiry.findMany({ where, ...pageArgs(f), include: { business: { select: { id: true, name: true } }, _count: { select: { deals: true } } } }),
     db.enquiry.count({ where }),
   ]);
   // Past the last page (an old link, or the last entry on the page was just deleted): go to the last page with entries.
@@ -53,6 +56,12 @@ export default async function Enquiries({ searchParams }: { searchParams: SP }) 
                 </p>
                 {e.kind === "request" && <RequestLines e={e} />}
                 <p className="mt-1 text-[12.5px] text-navy/65">{e.kind === "request" ? "Pass this request to the business with its reference." : "Tell the business this reference so the introduction is on record."}</p>
+                {/* A deal done directly with the business (#144): only the business pays; the customer gets the summary. */}
+                {canEdit && e.business && (
+                  <LinkButton href={`/admin/fees/new?enquiry=${e.id}`} variant="secondary" size="sm" className="mt-3">
+                    {e._count.deals ? "Record another deal" : "Record a deal"}
+                  </LinkButton>
+                )}
               </InboxItem>
             ))}
           </ul>

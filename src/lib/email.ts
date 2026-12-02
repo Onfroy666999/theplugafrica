@@ -42,7 +42,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
  * Brand-styled email body: a heading, an intro, an optional large code (one-time codes), labelled rows, and an
  * optional button. Also returns a plain-text version.
  */
-export function layout({ heading, intro, code, rows = [], button, footer }: { heading: string; intro: string; code?: string; rows?: [string, string | null | undefined][]; button?: { label: string; href: string }; footer?: string }) {
+export function layout({ heading, intro, code, rows = [], button, secondary, footer }: { heading: string; intro: string; code?: string; rows?: [string, string | null | undefined][]; button?: { label: string; href: string }; secondary?: { label: string; href: string }; footer?: string }) {
   const kept = rows.filter((r): r is [string, string] => Boolean(r[1]));
   const html = `<!doctype html><html><body style="margin:0;background:#FAF7F0;font-family:Inter,Segoe UI,Arial,sans-serif;color:#14173A">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
@@ -54,9 +54,9 @@ ${code ? `<tr><td style="padding:22px 32px 0"><div style="display:inline-block;b
 ${kept.length ? `<tr><td style="padding:20px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14.5px;line-height:1.5">${kept
     .map(([k, v]) => `<tr><td style="padding:6px 12px 6px 0;color:#6E7180;vertical-align:top;white-space:nowrap">${esc(k)}</td><td style="padding:6px 0;white-space:pre-line">${esc(v)}</td></tr>`)
     .join("")}</table></td></tr>` : ""}
-${button ? `<tr><td style="padding:24px 32px 0"><a href="${esc(button.href)}" style="display:inline-block;background:#14173A;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:999px">${esc(button.label)}</a></td></tr>` : ""}
+${button || secondary ? `<tr><td style="padding:24px 32px 0">${button ? `<a href="${esc(button.href)}" style="display:inline-block;background:#14173A;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:999px;margin:0 8px 8px 0">${esc(button.label)}</a>` : ""}${secondary ? `<a href="${esc(secondary.href)}" style="display:inline-block;background:#ffffff;color:#14173A;text-decoration:none;font-weight:600;font-size:15px;padding:11px 21px;border-radius:999px;border:1px solid #CFC7B3;margin:0 8px 8px 0">${esc(secondary.label)}</a>` : ""}</td></tr>` : ""}
 <tr><td style="padding:28px 32px 28px;font-size:12.5px;line-height:1.6;color:#6E7180">${esc(footer ?? "The Plug Africa connects you with verified businesses. We don't take payments for businesses or guarantee outcomes.")}</td></tr>
 </table></td></tr></table></body></html>`;
-  const text = [heading, "", intro, "", ...(code ? [code, ""] : []), ...kept.map(([k, v]) => `${k}: ${v}`), ...(button ? ["", `${button.label}: ${button.href}`] : []), "", footer ?? "The Plug Africa"].join("\n");
+  const text = [heading, "", intro, "", ...(code ? [code, ""] : []), ...kept.map(([k, v]) => `${k}: ${v}`), ...(button ? ["", `${button.label}: ${button.href}`] : []), ...(secondary ? [`${secondary.label}: ${secondary.href}`] : []), "", footer ?? "The Plug Africa"].join("\n");
   return { html, text };
 }
