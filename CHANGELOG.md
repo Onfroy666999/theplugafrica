@@ -4,6 +4,9 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Changed
+- **Legal services lists the lawyers** (#148): verified lawyers and law firms are shown on the Legal services page ("See the lawyers"), all reached through the concierge. The separate Lawyers card is gone from Business and the home tabs; its old address goes to the Legal page.
+
 ## [0.20.0] - 2026-12-02
 
 ### Added

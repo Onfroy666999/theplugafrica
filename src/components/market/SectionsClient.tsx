@@ -154,8 +154,10 @@ export function CategoryExplorer({ id = "explore", services, emergencyTiles }: {
   const cat = CATS.find((c) => c.key === active)!;
   const fromDb = services?.[active];
   // Services from the database when available; Emergency (and the reference page) use the built-in tiles.
-  const tiles = fromDb?.length
-    ? fromDb.slice(0, 8).map((s) => ({ title: s.name, img: s.image, href: `/explore/${active}/${s.slug}`, note: cat.concierge && !cat.listingServices?.includes(s.slug) ? "Handled by The Plug" : s.count ? `${s.count} ${s.count === 1 ? "business" : "businesses"}` : "Coming soon" }))
+  // A service listed on another page (the lawyers on Legal services, #148) has no tile of its own.
+  const own = fromDb?.filter((s) => !cat.listedOn?.[s.slug]);
+  const tiles = own?.length
+    ? own.slice(0, 8).map((s) => ({ title: s.name, img: s.image, href: `/explore/${active}/${s.slug}`, note: cat.concierge && !cat.listingServices?.includes(s.slug) ? "Handled by The Plug" : s.count ? `${s.count} ${s.count === 1 ? "business" : "businesses"}` : "Coming soon" }))
     : (active === "emergency" && emergencyTiles?.length ? emergencyTiles : cat.tiles).map((t) => ({ ...t, href: active === "emergency" ? "/emergency" : `/explore?cat=${active}`, note: "" }));
   const seeAll = active === "emergency" ? "/emergency" : `/explore/${active}`;
 
@@ -234,7 +236,7 @@ export function CategoryExplorer({ id = "explore", services, emergencyTiles }: {
         </AnimatePresence>
       </div>
       <Link href={seeAll} className="group mt-5 inline-flex items-center gap-1.5 text-[14px] font-semibold text-navy">
-        {fromDb && fromDb.length > 8 ? `See all ${fromDb.length} services in ${cat.name}` : `Explore ${cat.name}`}
+        {own && own.length > 8 ? `See all ${own.length} services in ${cat.name}` : `Explore ${cat.name}`}
         <span className="transition-transform duration-200 ease-[var(--ease-out)] group-hover:translate-x-1"><Arrow /></span>
       </Link>
     </section>
