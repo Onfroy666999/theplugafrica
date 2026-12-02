@@ -127,7 +127,7 @@ describe("getting listed", () => {
     await new Promise((r) => setTimeout(r, 1500));
     const again = await emails();
     expect(again.filter((e) => e.to.includes(OWNER) && e.subject.includes("is now Verified"))).toHaveLength(1);
-    expect((await page("/business", owner)).html).toContain("is Verified");
+    expect((await page("/business", owner)).html).toContain("Sales from The Plug, by month"); // the dashboard (#156)
   });
 });
 

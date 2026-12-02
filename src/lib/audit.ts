@@ -10,6 +10,7 @@ export type AuditAction =
   | "business.update"
   | "business.status"
   | "business.delete"
+  | "business.view_as"
   | "photos.upload"
   | "inbox.status"
   | "inbox.notes"
