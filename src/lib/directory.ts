@@ -20,7 +20,11 @@ export type Tile = { title: string; img: string };
  * `listingServices`: in a concierge category, the services that list businesses all the same (issue #132: Lawyers in
  * Business). Those businesses are contacted through the concierge only.
  */
-export const CATS: { key: CatKey; name: string; line: string; tiles: Tile[]; concierge?: boolean; listingServices?: string[] }[] = [
+/**
+ * `listedOn`: a listing service shown on a concierge service's page rather than as its own card (issue #148: the
+ * lawyers are listed on Legal services).
+ */
+export const CATS: { key: CatKey; name: string; line: string; tiles: Tile[]; concierge?: boolean; listingServices?: string[]; listedOn?: Record<string, string> }[] = [
   {
     key: "rentals",
     name: "Rentals",
@@ -86,6 +90,7 @@ export const CATS: { key: CatKey; name: string; line: string; tiles: Tile[]; con
     line: "Starting or running a business in Ghana? The Plug handles registration, licences, compliance and legal work for you.",
     concierge: true,
     listingServices: ["lawyers"],
+    listedOn: { lawyers: "legal" },
     tiles: [
       { title: "Set up a new business", img: "/images/svc-business-setup.jpg" },
       { title: "Licence acquisition", img: "/images/svc-licences.jpg" },
@@ -169,6 +174,13 @@ export const LISTING_CATS = CATS.filter((c) => !c.concierge || !!c.listingServic
  * Whether a service lists businesses (true) or is delivered by The Plug itself (false). Every service in a listing
  * category lists businesses; in a concierge category, only its `listingServices` do (issue #132).
  */
+/** The concierge service page a listing service is shown on, if any (the lawyers → Legal services, #148). */
+export const listedOn = (category: string, service: string) => getCat(category)?.listedOn?.[service] ?? null;
+
+/** The listing service shown on a concierge service page (Legal services → the lawyers), if any. */
+export const listingFor = (category: string, conciergeService: string) =>
+  Object.entries(getCat(category)?.listedOn ?? {}).find(([, page]) => page === conciergeService)?.[0] ?? null;
+
 export function listsBusinesses(category: string, service: string) {
   const c = getCat(category);
   return !!c && (!c.concierge || !!c.listingServices?.includes(service));

@@ -7,7 +7,9 @@ import { ChecklistCard, ConciergeTrust, FaqSection } from "@/components/market/T
 import { LinkButton } from "@/components/ui/Button";
 import { CONCIERGE_SERVICE_CONTENT } from "@/lib/content";
 import type { ServiceCard } from "@/lib/data";
+import type { CardListing } from "@/lib/listings";
 import { STAGGER } from "@/lib/motion";
+import { ListingCard } from "@/components/market/ListingCard";
 import { ConciergeForm } from "../../../concierge/ConciergeForm";
 
 const STEPS = [
@@ -20,7 +22,7 @@ const STEPS = [
  * A service The Plug delivers itself (concierge categories such as New Business, issues #36 and #38):
  * what's included, what you'll need, who it's for, why trust us, questions, then the request form.
  */
-export function ConciergeServiceView({ cat, svc, siblings }: { cat: { key: string; name: string }; svc: ServiceCard; siblings: ServiceCard[] }) {
+export function ConciergeServiceView({ cat, svc, siblings, listed }: { cat: { key: string; name: string }; svc: ServiceCard; siblings: ServiceCard[]; listed?: CardListing[] }) {
   const others = siblings.filter((s) => s.slug !== svc.slug);
   const c = CONCIERGE_SERVICE_CONTENT[`${cat.key}/${svc.slug}`];
 
@@ -87,6 +89,29 @@ export function ConciergeServiceView({ cat, svc, siblings }: { cat: { key: strin
               </ul>
             </section>
           </>
+        )}
+
+        {/* Businesses listed on this page (the lawyers on Legal services, #148): all reached through the concierge. */}
+        {listed && (
+          <section id="listed" className="scroll-mt-24 pt-20">
+            <h2 className="font-heading text-[26px] font-bold tracking-[-0.02em] md:text-[32px]">Verified lawyers and law firms</h2>
+            <p className="mt-2 max-w-2xl text-[15.5px] leading-relaxed text-navy/65">
+              Independent lawyers and law firms we&apos;ve checked. You reach them through a Plug concierge, who agrees the scope and fees with you before any work starts.
+            </p>
+            {listed.length ? (
+              <div className="mt-7 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {listed.map((l) => (
+                  <ListingCard key={l.slug} l={l} sizes="(min-width:1280px) 22vw, (min-width:1024px) 30vw, (min-width:640px) 45vw, 90vw" />
+                ))}
+              </div>
+            ) : (
+              <div className="mt-7 rounded-panel bg-cream p-8">
+                <p className="text-[15.5px] leading-relaxed text-navy/70">
+                  We&apos;re adding lawyers now. Tell us what you need below, and the concierge will find a licensed lawyer for you.
+                </p>
+              </div>
+            )}
+          </section>
         )}
 
         <section className="pt-20">
