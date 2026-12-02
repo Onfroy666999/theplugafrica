@@ -1,20 +1,17 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { randomBytes } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { endSession, requireAdmin, startSession } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { parseImages } from "@/lib/data";
-import { notifyTeam } from "@/lib/notify";
+import { notifyBusinessVerified, notifyTeam } from "@/lib/notify";
 import { db } from "@/lib/db";
 import { clear, hit, unhit, visitorId } from "@/lib/protect";
-import { onWorkers } from "@/lib/runtime";
-import { deleteFromStorage, isAllowedPhoto, listStorageFiles, storageEnabled, uploadToStorage } from "@/lib/storage";
+import { storePhotos } from "@/lib/photo-upload";
+import { deleteFromStorage, isAllowedPhoto, listStorageFiles, storageEnabled } from "@/lib/storage";
 import { AVAILABILITY, type Availability } from "@/lib/availability";
 import { CATS, LISTING_CATS, getCat, listsBusinesses } from "@/lib/directory";
 import { BUSINESS_STATUS, CONCIERGE_STATUS, CREDENTIAL_STATE, ENQUIRY_STATUS, WAITLIST_STATUS, CONTACT_STATUS, canBeVerified, find, values } from "@/lib/status";
@@ -207,6 +204,7 @@ export async function saveBusiness(fd: FormData): Promise<SaveResult> {
     if (changed.length) await audit(admin, "business.update", `Edited ${saved.name}: ${changed.join(", ")}`, target);
   }
 
+  await tellOwnerIfVerified(saved.id);
   revalidatePath("/admin/businesses");
   return { ok: true, id: saved.id };
 }
@@ -230,8 +228,17 @@ export async function setBusinessStatus(id: string, status: string) {
   const before = result.before;
   if (before && before.status !== status)
     await audit(admin, "business.status", `Changed ${before.name} from ${statusLabel(before.status)} to ${statusLabel(status)}`, { type: "business", id });
+  await tellOwnerIfVerified(id);
   revalidatePath("/admin/businesses");
   return { ok: true as const };
+}
+
+/** The first time a business with an owner becomes Verified, email the owner (issue #154). Once only. */
+async function tellOwnerIfVerified(id: string) {
+  const b = await db.business.findUnique({ where: { id }, select: { name: true, slug: true, status: true, verifiedEmailedAt: true, owner: { select: { email: true } } } });
+  if (!b || b.status !== "verified" || !b.owner || b.verifiedEmailedAt) return;
+  const claimed = await db.business.updateMany({ where: { id, verifiedEmailedAt: null }, data: { verifiedEmailedAt: new Date() } });
+  if (claimed.count) notifyBusinessVerified({ email: b.owner.email, business: b.name, slug: b.slug });
 }
 
 export async function deleteBusiness(id: string) {
@@ -244,59 +251,12 @@ export async function deleteBusiness(id: string) {
 
 /* ---------------- Image upload ---------------- */
 
-const MAX_BYTES = 6 * 1024 * 1024;
-const TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
-
-/** True when the file's first bytes match its declared type, so a renamed non-image is rejected. */
-function looksLike(ext: string, b: Uint8Array) {
-  if (ext === "jpg") return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
-  if (ext === "png") return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
-  if (ext === "webp") return String.fromCharCode(...b.slice(0, 4)) === "RIFF" && String.fromCharCode(...b.slice(8, 12)) === "WEBP";
-  return false;
-}
-
 /** Admin photo uploads (issue #3): Supabase Storage when configured, otherwise public/uploads on a local server. */
 export async function uploadImages(fd: FormData): Promise<{ ok: true; paths: string[] } | { ok: false; error: string }> {
   const admin = await requireAdmin("edit");
-  const files = fd.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
-  if (!files.length) return { ok: false, error: "Choose at least one photo." };
-  if (!storageEnabled() && onWorkers) return { ok: false, error: "Photo storage isn't set up on this site yet. Choose photos from the library for now." };
-
-  // Check every file before saving any.
-  const ready: { name: string; bytes: ArrayBuffer; type: string }[] = [];
-  for (const f of files) {
-    const ext = TYPES[f.type];
-    if (!ext) return { ok: false, error: `${f.name}: use JPG, PNG or WebP.` };
-    if (f.size > MAX_BYTES) return { ok: false, error: `${f.name} is over 6 MB.` };
-    const bytes = await f.arrayBuffer();
-    if (!looksLike(ext, new Uint8Array(bytes.slice(0, 12)))) return { ok: false, error: `${f.name} isn't a valid ${ext.toUpperCase()} image.` };
-    ready.push({ name: `${Date.now().toString(36)}-${randomBytes(6).toString("hex")}.${ext}`, bytes, type: f.type });
-  }
-
-  try {
-    let paths: string[];
-    if (storageEnabled()) {
-      // If one file fails, remove the ones that did upload: nothing is left in storage that no business can use (#94).
-      const results = await Promise.allSettled(ready.map((r) => uploadToStorage(r.name, r.bytes, r.type)));
-      const done = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-      if (done.length < results.length) {
-        await deleteFromStorage(done).catch(() => 0);
-        throw new Error("One or more photos didn't upload");
-      }
-      paths = done;
-    }
-    else {
-      const dir = path.join(process.cwd(), "public", "uploads");
-      await mkdir(dir, { recursive: true });
-      for (const r of ready) await writeFile(path.join(dir, r.name), Buffer.from(r.bytes));
-      paths = ready.map((r) => `/uploads/${r.name}`);
-    }
-    await audit(admin, "photos.upload", `Uploaded ${paths.length} ${paths.length === 1 ? "photo" : "photos"}`);
-    return { ok: true, paths };
-  } catch (e) {
-    console.error(e);
-    return { ok: false, error: "The upload didn't go through. Try again in a moment." };
-  }
+  const r = await storePhotos(fd.getAll("files"));
+  if (r.ok) await audit(admin, "photos.upload", `Uploaded ${r.paths.length} ${r.paths.length === 1 ? "photo" : "photos"}`);
+  return r;
 }
 
 /* ---------------- Inboxes ---------------- */

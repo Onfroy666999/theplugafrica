@@ -45,7 +45,7 @@ export default function PrivacyPage() {
               <li><strong>When you create an account:</strong> your email address, and your name and phone number if you add them. We record your saved businesses and when and how you last signed in.</li>
               <li><strong>If you sign in with Google:</strong> your name, your email address (which Google has verified) and a Google account number. We don&apos;t receive your Google password or anything else from your Google account.</li>
               <li><strong>When you pay a fee or join the membership:</strong> the amount, the reference and whether it was paid. Payments are taken by Paystack: we never see or store your card or mobile money details.</li>
-              <li><strong>When a business joins The Plug:</strong> the business&apos;s details and the documents we check before listing it.</li>
+              <li><strong>When a business joins The Plug:</strong> the business&apos;s details and its listing. Businesses email their documents to our team, who check them; the website doesn&apos;t store them. When the owner signs our business agreement online, we record their name, the date and time, their device&apos;s address and browser, and the version they signed.</li>
               <li><strong>Every visit:</strong> to stop spam and abuse, we keep a scrambled code made from your IP address (not the address itself) for a short time, and our security provider may check your browser.</li>
             </ul>
           </section>

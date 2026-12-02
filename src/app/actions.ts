@@ -102,13 +102,15 @@ export async function joinWaitlist(fd: FormData): Promise<FormResult> {
   const blocked = await screen(fd, "BIZ");
   if (blocked) return blocked;
   const parsed = WaitlistSchema.safeParse(Object.fromEntries(fd));
-  if (!parsed.success) return { ok: false, error: "Please fill in your business name, your name and a phone number." };
+  if (!parsed.success) return { ok: false, error: "Please fill in your business name, your name, a phone number and your email." };
   const d = parsed.data;
   const over = await limit("waitlist");
   if (over) return over;
   const ref = makeRef("BIZ");
-  await db.waitlistEntry.create({ data: { ref, businessName: d.business, category: d.category, city: d.city, name: d.name, phone: d.phone, email: d.email } });
-  notifyWaitlist({ ref, businessName: d.business, category: d.category, city: d.city, name: d.name, phone: d.phone, email: d.email });
+  // The owner's link to get listed (#154): unguessable, used with the same email to sign in.
+  const onboardToken = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  await db.waitlistEntry.create({ data: { ref, businessName: d.business, category: d.category, city: d.city, name: d.name, phone: d.phone, email: d.email, onboardToken } });
+  notifyWaitlist({ ref, businessName: d.business, category: d.category, city: d.city, name: d.name, phone: d.phone, email: d.email, onboardToken });
   return { ok: true, ref };
 }
 

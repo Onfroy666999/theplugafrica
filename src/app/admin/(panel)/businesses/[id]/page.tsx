@@ -8,13 +8,13 @@ import { BUSINESS_STATUS, find } from "@/lib/status";
 import { BusinessForm } from "../BusinessForm";
 import { allServiceOptions } from "../serviceOptions";
 import { photoLibrary } from "../library";
-import { PageHeader } from "../../ui";
+import { PageHeader, fmtDate } from "../../ui";
 
 export default async function EditBusiness({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
   // Checked here too: on client-side navigation the layout (and its check) isn't run again.
   await requireAdmin();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const b = await db.business.findUnique({ where: { id }, include: { credentials: { orderBy: { position: "asc" } }, services: { select: { id: true } } } });
+  const b = await db.business.findUnique({ where: { id }, include: { credentials: { orderBy: { position: "asc" } }, services: { select: { id: true } }, owner: { select: { email: true } }, waitlist: { select: { ref: true }, take: 1 } } });
   if (!b) notFound();
   const s = find(BUSINESS_STATUS, b.status);
 
@@ -28,6 +28,26 @@ export default async function EditBusiness({ params, searchParams }: { params: P
           action={<Badge tone={s.tone}>{s.label}</Badge>}
         />
       </div>
+      {b.owner && (
+        // The owner's onboarding (#154). Documents were emailed to the team: the site never stores them.
+        <section className="mb-6 rounded-panel border border-navy/10 bg-white p-5 text-[14.5px] shadow-card">
+          <p className="font-heading text-[17px] font-bold text-navy">Owner and onboarding</p>
+          <dl className="mt-3 grid gap-x-8 gap-y-2 text-navy/75 sm:grid-cols-2">
+            <div><dt className="inline font-semibold text-navy">Owner: </dt><dd className="inline">{b.owner.email}</dd></div>
+            <div><dt className="inline font-semibold text-navy">Reference: </dt><dd className="inline font-mono">{b.waitlist[0]?.ref ?? "—"}</dd></div>
+            <div><dt className="inline font-semibold text-navy">Documents: </dt><dd className="inline">{b.documentsSentAt ? `emailed ${fmtDate(b.documentsSentAt)} (check hello@)` : "not sent yet"}</dd></div>
+            <div><dt className="inline font-semibold text-navy">Agreement: </dt><dd className="inline">{b.agreementSignedAt ? `signed by ${b.agreementSignedName} on ${fmtDate(b.agreementSignedAt)}, version ${b.agreementVersion}` : "not signed yet"}</dd></div>
+            <div><dt className="inline font-semibold text-navy">Listing: </dt><dd className="inline">{b.submittedAt ? `submitted ${fmtDate(b.submittedAt)}` : "not submitted yet"}</dd></div>
+            <div><dt className="inline font-semibold text-navy">Verified email: </dt><dd className="inline">{b.verifiedEmailedAt ? `sent ${fmtDate(b.verifiedEmailedAt)}` : "not yet"}</dd></div>
+          </dl>
+          {b.agreementSignedAt && (
+            <p className="mt-3 text-[12.5px] text-navy/55">
+              Signature record: IP {b.agreementSignedIp ?? "unknown"} · {b.agreementUserAgent?.slice(0, 90) ?? "browser unknown"} · text fingerprint {b.agreementHash?.slice(0, 16)}…
+            </p>
+          )}
+          <p className="mt-3 text-[13px] text-navy/60">Mark each check below once you&apos;ve seen the emailed document; Verified needs every check done.</p>
+        </section>
+      )}
       {sp.created && <p role="status" className="mb-6 rounded-field bg-ok-soft px-4 py-3 text-[14px] font-medium text-ok">Business created. It stays off the site until the status is In review or Verified.</p>}
       <BusinessForm
         library={await photoLibrary()}
