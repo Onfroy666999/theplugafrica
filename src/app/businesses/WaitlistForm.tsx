@@ -57,7 +57,7 @@ export function WaitlistForm() {
             <Field label="Your name"><Input label="Your name" required name="name" autoComplete="name" /></Field>
             <Field label="Phone or WhatsApp"><Input label="Phone or WhatsApp" required name="phone" type="tel" autoComplete="tel" /></Field>
           </div>
-          <Field label="Email" hint="optional"><Input label="Email" name="email" type="email" autoComplete="email" /></Field>
+          <Field label="Email" hint="you'll sign in with it to get listed"><Input label="Email" name="email" type="email" autoComplete="email" required /></Field>
           <FormGuard />
           {error && <p role="alert" className="rounded-field bg-ember-soft px-4 py-3 text-[14px] font-medium text-ember">{error}</p>}
           <Button type="submit" size="lg" full disabled={busy}>

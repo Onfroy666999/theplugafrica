@@ -4,6 +4,21 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-02
+
+### Added
+- **Business onboarding** (#154): businesses now get themselves listed.
+  - The **waitlist email** sets out the three steps, the documents to email to hello@theplugafrica.org with their reference, links to the business agreement and our Terms, and a **Start getting listed** button. An email address is now required on the waitlist (it's how the owner signs in).
+  - The owner signs in (Google or a code) with that email and gets **Your business**: Getting listed, Your listing & photos, and Agreement & checks.
+  - **Documents are emailed, never stored**: the owner says they've sent them; the team checks them and ticks each check in the admin.
+  - The **business agreement** (/business/agreement, with Download PDF) is signed on the site with a typed name and a tick; we record the date and time, IP, browser, version and a fingerprint of the exact text. A draft for the lawyer.
+  - Once the documents are sent and the agreement signed, a **summary email** links to creating the listing. The owner writes it and uploads their own photos, then **submits it: it shows as In review**.
+  - When the team marks it **Verified**, the owner is emailed (once).
+  - Admin: the business page shows the owner and their onboarding; the team is alerted at each step.
+
+### Changed
+- Privacy policy: businesses email their documents (the site doesn't store them), and what we record when an owner signs the agreement.
+
 ## [0.21.0] - 2026-12-02
 
 ### Changed
