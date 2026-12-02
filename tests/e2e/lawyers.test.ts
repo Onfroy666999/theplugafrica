@@ -35,11 +35,15 @@ afterAll(async () => {
 const who = { name: "E2E Lawyer Client", phone: "0244000132", email: `client-${tag}@example.test` };
 
 describe("lawyers through the concierge", () => {
-  it("lists the lawyer under Business › Lawyers & law firms", async () => {
-    const r = await page("/explore/new-business/lawyers");
+  it("lists the lawyer on the Legal services page, with no separate Lawyers card (#148)", async () => {
+    const r = await page("/explore/new-business/legal");
     expect(r.status).toBe(200);
+    expect(r.html).toContain("Verified lawyers and law firms");
     expect(r.html).toContain(NAME);
-    expect((await page("/explore/new-business")).html).toContain("Lawyers &amp; law firms");
+    const old = await page("/explore/new-business/lawyers");
+    expect(old.status).toBeGreaterThanOrEqual(300);
+    expect(old.location).toContain("/explore/new-business/legal");
+    expect((await page("/explore/new-business")).html).not.toContain("Lawyers &amp; law firms");
   });
 
   it("never shows the contact details, and offers only a request through The Plug", async () => {

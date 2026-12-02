@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getCategoryServices, getService, getServiceListings } from "@/lib/data";
-import { getCat, listsBusinesses } from "@/lib/directory";
+import { getCat, listedOn, listingFor, listsBusinesses } from "@/lib/directory";
+import { toCardListing } from "@/lib/listings";
 import { ConciergeServiceView } from "./ConciergeServiceView";
 import { CITIES } from "@/lib/listings";
 import { pageMeta } from "@/lib/site";
@@ -33,9 +34,16 @@ export default async function ServicePage({ params }: Props) {
   const { category, service } = await params;
   const cat = getCat(category);
   if (!cat) notFound();
+  // Listed on another page (the lawyers on Legal services, #148): send old links there.
+  const home = listedOn(cat.key, service);
+  if (home) redirect(`/explore/${cat.key}/${home}#listed`);
   const [svc, listings, siblings] = await Promise.all([getService(category, service), getServiceListings(category, service), getCategoryServices(category)]);
   if (!svc) notFound();
-  if (!listsBusinesses(cat.key, service)) return <ConciergeServiceView cat={cat} svc={svc} siblings={siblings} />;
+  if (!listsBusinesses(cat.key, service)) {
+    const listed = listingFor(cat.key, service);
+    const shown = listed ? (await getServiceListings(cat.key, listed)).map(toCardListing) : undefined;
+    return <ConciergeServiceView cat={cat} svc={svc} siblings={siblings.filter((s) => !listedOn(cat.key, s.slug))} listed={shown} />;
+  }
   const cities = CITIES.filter((c) => listings.some((l) => l.city === c));
   return <ServiceView cat={cat} svc={svc} listings={listings} siblings={siblings} cities={cities} />;
 }
