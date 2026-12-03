@@ -31,10 +31,11 @@ export function StatTile({ label, value, note, tone }: { label: string; value: R
 const PILL: Record<LeadState, string> = {
   new: "bg-navy text-white",
   replied: "bg-warn-soft text-warn",
+  quoted: "bg-info-soft text-info",
   deal: "bg-ok-soft text-ok",
   closed: "bg-navy/[0.06] text-navy/65",
 };
-const DOT: Record<LeadState, string> = { new: "bg-navy", replied: "bg-gold", deal: "bg-ok", closed: "bg-line" };
+const DOT: Record<LeadState, string> = { new: "bg-navy", replied: "bg-gold", quoted: "bg-info", deal: "bg-ok", closed: "bg-line" };
 
 export const LeadDot = ({ state }: { state: LeadState }) => <span aria-hidden="true" className={`mt-2 h-2 w-2 shrink-0 rounded-full ${DOT[state]}`} />;
 export const LeadPill = ({ state }: { state: LeadState }) => (

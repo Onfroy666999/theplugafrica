@@ -271,6 +271,14 @@ Staging and production share one database, so test memberships show in both admi
 
 **How it works:** `src/lib/paystack.ts` (API calls, signature check), `src/lib/fees.ts` and `src/lib/fee-server.ts` (fees), `src/lib/membership.ts` (webhook events, confirming checkout), `src/lib/membership-plan.ts` (price, benefits, who counts as a member). Deleting an account cancels its subscription with Paystack first.
 
+## The daily job: follow-ups and reminders (issue #163)
+
+Once a day at **08:00 (Accra)**, the **production** Worker sends the "Did you go ahead?" follow-ups, the deal reminders, and marks expired quotes. Nothing to set up: the schedule is in `wrangler.jsonc` (`triggers.crons`) and Workers Builds applies it on deploy. Check it in Workers › `theplugafrica` › Settings › **Trigger events** (a Cron trigger `0 8 * * *`); each run logs a line like `Daily jobs: {"firstFollowUps":2,...}` (counts only).
+
+- **Staging has no schedule, on purpose**: both Workers share one database, so running it on both would email every customer twice. (Each email is also claimed in the database before it's sent, as a second guard.)
+- The Worker's entry is `worker/index.mjs`, a small wrapper around OpenNext's `.open-next/worker.js` that adds the scheduled handler. It calls `/api/cron/daily` inside the Worker with a one-time key, so nothing outside can trigger it.
+- To run it by hand (rarely needed), add a runtime Secret `CRON_SECRET` (at least 32 random characters) and send `POST /api/cron/daily` with the header `x-plug-cron: <that secret>`.
+
 ## Google sign-in (issue #136)
 
 Visitors can sign in with Google as well as with an email code. It stays hidden until both secrets below are set. Kenneth creates the Google side in his own Google account (about 10 minutes).

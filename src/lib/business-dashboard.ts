@@ -18,7 +18,10 @@ export type Lead = {
   state: LeadState;
   /** Only direct leads can have a deal recorded by the business; the concierge records its own. */
   canRecord: boolean;
-  deal: { valuePesewas: number; customerStatus: string } | null;
+  /** The customer left an email, so a quote can be sent (#162). The address itself never reaches the business. */
+  canQuote: boolean;
+  quote: { id: string; ref: string; status: string; pricePesewas: number; validUntil: Date; description: string } | null;
+  deal: { valuePesewas: number; customerStatus: string; businessStatus: string } | null;
 };
 
 const whenOf = (date: string | null, time: string | null) => [date, time].filter(Boolean).join(", ") || null;
@@ -32,20 +35,25 @@ export async function businessLeads(businessId: string, take = 200): Promise<Lea
       take,
       select: {
         id: true, ref: true, kind: true, name: true, message: true, area: true, preferredDate: true, timeOfDay: true, createdAt: true, businessState: true,
-        user: { select: { name: true } },
-        deals: { select: { valuePesewas: true, customerStatus: true }, orderBy: { createdAt: "desc" }, take: 1 },
+        // Only whether there is an email, never the address (see the note at the top).
+        email: true,
+        user: { select: { name: true, id: true } },
+        deals: { select: { valuePesewas: true, customerStatus: true, businessStatus: true }, orderBy: { createdAt: "desc" }, take: 1 },
+        quotes: { select: { id: true, ref: true, status: true, pricePesewas: true, validUntil: true, description: true }, orderBy: { createdAt: "desc" }, take: 1 },
       },
     }),
     db.conciergeRequest.findMany({
       where: { businessId },
       orderBy: { createdAt: "desc" },
       take,
-      select: { id: true, ref: true, name: true, service: true, details: true, preferredDate: true, timeOfDay: true, createdAt: true, status: true, deals: { select: { valuePesewas: true, customerStatus: true }, orderBy: { createdAt: "desc" }, take: 1 } },
+      select: { id: true, ref: true, name: true, service: true, details: true, preferredDate: true, timeOfDay: true, createdAt: true, status: true, deals: { select: { valuePesewas: true, customerStatus: true, businessStatus: true }, orderBy: { createdAt: "desc" }, take: 1 } },
     }),
   ]);
   const leads: Lead[] = [
     ...enquiries.map((e): Lead => {
       const deal = e.deals[0] ?? null;
+      const q = e.quotes[0] ?? null;
+      const quote = q && q.status === "sent" && q.validUntil < new Date() ? { ...q, status: "expired" } : q;
       return {
         id: e.id,
         ref: e.ref,
@@ -54,8 +62,10 @@ export async function businessLeads(businessId: string, take = 200): Promise<Lea
         summary: e.message?.trim() || (e.kind === "request" ? "Sent a request" : "Took your contact details"),
         when: whenOf(e.preferredDate, e.timeOfDay),
         createdAt: e.createdAt,
-        state: deal ? "deal" : (["new", "replied", "closed"].includes(e.businessState) ? e.businessState : "new") as LeadState,
+        state: deal ? "deal" : quote?.status === "sent" ? "quoted" : ((["new", "replied", "closed"].includes(e.businessState) ? e.businessState : "new") as LeadState),
         canRecord: true,
+        canQuote: Boolean(e.email || e.user),
+        quote,
         deal,
       };
     }),
@@ -71,6 +81,8 @@ export async function businessLeads(businessId: string, take = 200): Promise<Lea
         createdAt: r.createdAt,
         state: deal ? "deal" : r.status === "closed" ? "closed" : r.status === "new" ? "new" : "replied",
         canRecord: false,
+        canQuote: false,
+        quote: null,
         deal,
       };
     }),
@@ -86,6 +98,7 @@ export const businessDeals = (businessId: string) =>
     take: 200,
     select: {
       id: true, kind: true, description: true, valuePesewas: true, businessRate: true, customerName: true, customerStatus: true, recordedByBusiness: true, createdAt: true,
+      source: true, businessStatus: true, businessNote: true,
       request: { select: { ref: true } },
       enquiry: { select: { ref: true } },
       fees: { where: { party: "business" }, select: { id: true, ref: true, token: true, amountPesewas: true, status: true, sentAt: true, createdAt: true, paidAt: true } },
@@ -99,7 +112,7 @@ const DAY = 86_400_000;
 export async function businessOverview(businessId: string, now = new Date()) {
   const since = new Date(now.getTime() - 30 * DAY);
   const sixMonths = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
-  const [enquiries, requests, recent, monthly, feesDue, newLeads, oldestNew, reviews] = await Promise.all([
+  const [enquiries, requests, recent, monthly, feesDue, newLeads, oldestNew, reviews, toConfirm] = await Promise.all([
     db.enquiry.count({ where: { businessId, createdAt: { gte: since } } }),
     db.conciergeRequest.count({ where: { businessId, createdAt: { gte: since } } }),
     db.conciergeDeal.findMany({ where: { businessId, createdAt: { gte: since } }, select: { valuePesewas: true, customerStatus: true } }),
@@ -108,6 +121,7 @@ export async function businessOverview(businessId: string, now = new Date()) {
     db.enquiry.count({ where: { businessId, businessState: "new", deals: { none: {} } } }),
     db.enquiry.findFirst({ where: { businessId, businessState: "new", deals: { none: {} } }, orderBy: { createdAt: "asc" }, select: { name: true, createdAt: true } }),
     db.review.findMany({ where: { businessId, status: "approved" }, orderBy: { createdAt: "desc" }, take: 2, select: { id: true, name: true, rating: true, body: true, ref: true, createdAt: true } }),
+    db.conciergeDeal.count({ where: { businessId, businessStatus: "awaiting" } }),
   ]);
   const months = Array.from({ length: 6 }, (_, i) => {
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + i, 1));
@@ -126,16 +140,18 @@ export async function businessOverview(businessId: string, now = new Date()) {
     newLeads,
     oldestNew,
     reviews,
+    toConfirm,
   };
 }
 
 /** Counts for the side menu. */
 export async function businessBadges(businessId: string) {
-  const [newLeads, feesDue] = await Promise.all([
-    db.enquiry.count({ where: { businessId, businessState: "new", deals: { none: {} } } }),
+  const [newLeads, feesDue, toConfirm] = await Promise.all([
+    db.enquiry.count({ where: { businessId, businessState: "new", deals: { none: {} }, quotes: { none: {} } } }),
     db.conciergeFee.count({ where: { party: "business", status: "due", deal: { businessId } } }),
+    db.conciergeDeal.count({ where: { businessId, businessStatus: "awaiting" } }),
   ]);
-  return { newLeads, feesDue };
+  return { newLeads, feesDue, toConfirm };
 }
 
 export const businessReviews = (businessId: string) =>

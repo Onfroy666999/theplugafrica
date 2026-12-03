@@ -13,6 +13,8 @@ export const PAYSTACK_TEST_KEY = "sk_test_e2e_only";
 export const PAYSTACK_TEST_PLAN = "PLN_e2e";
 /** The business listing fee's plan (#156): GHS 100 a month. */
 export const PAYSTACK_LISTING_PLAN = "PLN_listing_e2e";
+/** Lets the tests run the daily job (#163) the way the cron trigger does. */
+export const CRON_TEST_SECRET = "e2e-cron-secret-0123456789abcdef0123456789abcdef";
 export const GOOGLE_PORT = 4597;
 /** Test-only values for the stand-in Google (issue #136). */
 export const GOOGLE_TEST_CLIENT = "e2e-google-client";
@@ -150,6 +152,7 @@ export default async function setup() {
         PAYSTACK_SECRET_KEY: PAYSTACK_TEST_KEY,
         PAYSTACK_PLAN_CODE: PAYSTACK_TEST_PLAN,
         PAYSTACK_LISTING_PLAN_CODE: PAYSTACK_LISTING_PLAN,
+        CRON_SECRET: CRON_TEST_SECRET,
         PAYSTACK_API_URL: `http://localhost:${PAYSTACK_PORT}`,
         GOOGLE_CLIENT_ID: GOOGLE_TEST_CLIENT,
         GOOGLE_CLIENT_SECRET: GOOGLE_TEST_SECRET,
