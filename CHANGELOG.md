@@ -4,6 +4,8 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-03
+
 ### Added
 - **Business dashboard** (#156, design G), for businesses on the site (In review or Verified):
   - **Overview**: leads, deals, sales from The Plug and rating for the last 30 days; sales by month; "Needs your attention" (new leads, fees due, the listing fee, verification); latest reviews.
