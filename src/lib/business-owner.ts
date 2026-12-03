@@ -1,24 +1,50 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { getAdmin, type AdminUser } from "./auth";
 import { db } from "./db";
-import { requireUser, type Visitor } from "./users";
+import { getUser, requireUser, type Visitor } from "./users";
 
 // Business owners (issue #154): a visitor account linked to one business. They get the business area at /business.
 
-export const ownedBusiness = (u: Visitor) =>
-  db.business.findUnique({
-    where: { ownerId: u.id },
-    include: { credentials: { orderBy: { position: "asc" } }, services: { select: { id: true, slug: true, name: true } }, waitlist: { select: { ref: true }, take: 1 } },
-  });
+const INCLUDE = {
+  credentials: { orderBy: { position: "asc" as const } },
+  services: { select: { id: true, slug: true, name: true } },
+  waitlist: { select: { ref: true }, take: 1 },
+  owner: { select: { email: true, name: true } },
+  listingFee: true,
+};
+
+export const ownedBusiness = (u: Visitor) => db.business.findUnique({ where: { ownerId: u.id }, include: INCLUDE });
 
 export type OwnedBusiness = NonNullable<Awaited<ReturnType<typeof ownedBusiness>>>;
 
-/** For /business pages: the signed-in owner and their business, or off to sign in / their account. */
-export async function requireOwner(next = "/business") {
+/**
+ * "View as this business" (#156): a team member opens a business's dashboard exactly as its owner sees it, read-only.
+ * The cookie only picks the business; the admin session is checked on every request.
+ */
+export const VIEW_AS_COOKIE = "plug_view_as";
+
+async function viewingAs(): Promise<{ admin: AdminUser; business: OwnedBusiness } | null> {
+  const id = (await cookies()).get(VIEW_AS_COOKIE)?.value;
+  if (!id) return null;
+  const admin = await getAdmin();
+  if (!admin) return null;
+  const business = await db.business.findUnique({ where: { id }, include: INCLUDE });
+  return business ? { admin, business } : null;
+}
+
+/**
+ * For /business pages: the owner and their business, or a team member viewing it (then `viewer` is set and every
+ * form is hidden). Otherwise off to sign in, or to their personal account if they don't own a business.
+ */
+export async function requireOwner(next = "/business"): Promise<{ user: Visitor | null; business: OwnedBusiness; viewer: AdminUser | null }> {
+  const view = await viewingAs();
+  if (view) return { user: await getUser(), business: view.business, viewer: view.admin };
   const user = await requireUser(next);
   const business = await ownedBusiness(user);
   if (!business) redirect("/account");
-  return { user, business };
+  return { user, business, viewer: null };
 }
 
 /** Where a business is in getting listed, step by step. */

@@ -12,6 +12,12 @@ import { storePhotos } from "@/lib/photo-upload";
 import { hit } from "@/lib/protect";
 import { isAllowedPhoto } from "@/lib/storage";
 import { getUser } from "@/lib/users";
+import { createDeal, feeForEmail, sendDealThanks, sendFeeEmail } from "@/lib/fee-server";
+import { businessRate, parseCedis } from "@/lib/fees";
+import { canStartListingFee, getListingFee } from "@/lib/listing-fee";
+import { formatGhs } from "@/lib/membership-plan";
+import { disableSubscription, initializeSubscription, listingFeeReady, listingPlanCode, manageLink } from "@/lib/paystack";
+import { abs } from "@/lib/site";
 
 // The business owner's side of getting listed (issue #154). Every action checks, on the server, that the signed-in
 // visitor owns the business; nothing here can touch another business.
@@ -24,7 +30,7 @@ async function owner() {
   const business = await ownedBusiness(user);
   return business ? { user, business } : null;
 }
-const GONE: Result = { ok: false, error: "Your session has ended. Please sign in again." };
+const GONE = { ok: false as const, error: "Your session has ended. Please sign in again." };
 
 /** The checks the team ticks off once they've seen each emailed document (decided 2 Dec 2026: no uploads). */
 const CHECKS = ["Business registration certificate", "Owner's ID (Ghana Card or passport)", "Tax Identification Number (TIN)", "Proof of business address", "Licence or permit for the trade, if needed"];
@@ -187,4 +193,121 @@ export async function uploadOwnerPhotos(fd: FormData): Promise<{ ok: true; paths
   if (!o) return { ok: false, error: "Your session has ended. Please sign in again." };
   if ((await hit(`owner-photos:${o.business.id}`, 3600)) > 30) return { ok: false, error: "You've uploaded a lot of photos in the last hour. Please try again later." };
   return storePhotos(fd.getAll("files"));
+}
+
+// ---- The dashboard (issue #156) ----
+
+const DealSchema = z.object({
+  enquiryId: z.string().trim().min(1).max(40),
+  description: z.string().trim().min(3, "Say what the deal is for.").max(200),
+  value: z.string().trim().min(1, "Enter the agreed price.").max(30),
+});
+
+export type OwnDealResult = { ok: true; fee: string; thanked: boolean } | { ok: false; error: string; field?: string };
+
+/**
+ * The business records a deal with a customer who reached it through The Plug (a PLG- reference). Only the business
+ * pays The Plug's fee on a direct deal (#144). The customer is emailed the summary to confirm, or to report an issue.
+ */
+export async function recordOwnDeal(fd: FormData): Promise<OwnDealResult> {
+  const o = await owner();
+  if (!o) return GONE;
+  const b = o.business;
+  if (!["in_review", "verified"].includes(b.status)) return { ok: false, error: "You can record deals once your listing is on the site." };
+  const parsed = DealSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message, field: String(parsed.error.issues[0].path[0]) };
+  const value = parseCedis(parsed.data.value);
+  if (!value) return { ok: false, error: "Enter the agreed price in cedis, for example 12000 or 12,000.50.", field: "value" };
+  const enquiry = await db.enquiry.findFirst({
+    where: { id: parsed.data.enquiryId, businessId: b.id },
+    select: { id: true, ref: true, name: true, email: true, phone: true, user: { select: { name: true, email: true, phone: true } } },
+  });
+  if (!enquiry) return { ok: false, error: "That lead isn't one of yours." };
+  if ((await hit(`owner-deals:${b.id}`, 3600)) > 20) return { ok: false, error: "You've recorded a lot of deals in the last hour. Please try again later." };
+
+  const deal = await createDeal({
+    kind: "direct",
+    requestId: null,
+    enquiryId: enquiry.id,
+    customerContact: { name: enquiry.name ?? enquiry.user?.name ?? "", email: enquiry.email ?? enquiry.user?.email ?? null, phone: enquiry.phone ?? enquiry.user?.phone ?? null },
+    businessId: b.id,
+    businessName: b.name,
+    description: parsed.data.description,
+    valuePesewas: value,
+    customerRate: 0,
+    businessRate: businessRate(),
+    customer: null,
+    business: { name: b.name, email: o.user.email, phone: b.phone },
+    recordedById: null,
+    recordedByBusiness: true,
+  });
+  const thanked = await sendDealThanks(deal.id);
+  const fee = deal.fees[0];
+  if (fee) {
+    const full = await feeForEmail(fee.id);
+    if (full) await sendFeeEmail(full);
+  }
+  notifyTeam(
+    `${b.name} recorded a deal: ${formatGhs(value)}`,
+    `${b.name} recorded a ${formatGhs(value)} deal on ${enquiry.ref} (${parsed.data.description}). ${thanked ? "The customer has been asked to confirm it." : "The customer has no email address, so they couldn't be asked to confirm it."}`,
+    "/admin/fees",
+  );
+  revalidatePath("/business");
+  return { ok: true, fee: fee ? formatGhs(fee.amountPesewas) : formatGhs(0), thanked };
+}
+
+/** The business marks a lead replied, closed (no deal), or new again. */
+export async function setLeadState(enquiryId: string, state: string): Promise<Result> {
+  const o = await owner();
+  if (!o) return GONE;
+  if (!["new", "replied", "closed"].includes(state)) return { ok: false, error: "Unknown status." };
+  const r = await db.enquiry.updateMany({ where: { id: String(enquiryId), businessId: o.business.id }, data: { businessState: state } });
+  if (!r.count) return { ok: false, error: "That lead isn't one of yours." };
+  revalidatePath("/business");
+  return { ok: true };
+}
+
+export type CheckoutResult = { ok: true; url: string } | { ok: false; error: string };
+
+/** Starts the monthly listing fee: a Paystack checkout on the listing plan. Only once the business is Verified. */
+export async function startListingFee(): Promise<CheckoutResult> {
+  const o = await owner();
+  if (!o) return GONE;
+  const b = o.business;
+  if (b.status !== "verified") return { ok: false, error: "The listing fee starts once your business is Verified." };
+  if (!listingFeeReady()) return { ok: false, error: "Paying online opens soon. We'll email you when it does." };
+  if (!canStartListingFee(await getListingFee(b.id))) return { ok: false, error: "Your listing fee is already set up." };
+  const checkout = await initializeSubscription({
+    email: o.user.email,
+    plan: listingPlanCode(),
+    callbackUrl: abs("/business/fees"),
+    metadata: { businessId: b.id, purpose: "listing_fee" },
+  });
+  if (!checkout) return { ok: false, error: "We couldn't reach Paystack just now. Please try again in a minute." };
+  await db.listingSubscription.upsert({ where: { businessId: b.id }, create: { businessId: b.id, status: "pending" }, update: { status: "pending" } });
+  return { ok: true, url: checkout.authorization_url };
+}
+
+/** Stops future listing-fee payments; the listing stays paid until the end of the month already paid for. */
+export async function cancelListingFee(): Promise<Result> {
+  const o = await owner();
+  if (!o) return GONE;
+  const s = await getListingFee(o.business.id);
+  if (!s || !["active", "past_due"].includes(s.status)) return { ok: false, error: "There's no listing fee running to cancel." };
+  if (!s.subscriptionCode || !s.emailToken) return { ok: false, error: "Your listing fee is still being set up with Paystack. Please try again in a few minutes." };
+  if (!(await disableSubscription(s.subscriptionCode, s.emailToken))) return { ok: false, error: "We couldn't reach Paystack just now. Please try again in a minute." };
+  await db.listingSubscription.update({ where: { businessId: o.business.id }, data: { status: "cancelled", cancelledAt: new Date(), lastEvent: "cancelled by owner" } });
+  notifyTeam(`${o.business.name} cancelled its listing fee`, `${o.business.name} cancelled its monthly listing fee from the dashboard.`, `/admin/businesses/${o.business.id}`);
+  revalidatePath("/business");
+  return { ok: true };
+}
+
+/** A Paystack page to change the card the listing fee is charged to. */
+export async function listingCardLink(): Promise<CheckoutResult> {
+  const o = await owner();
+  if (!o) return GONE;
+  const s = await getListingFee(o.business.id);
+  if (!s?.subscriptionCode) return { ok: false, error: "Your listing fee is still being set up with Paystack. Please try again in a few minutes." };
+  const url = await manageLink(s.subscriptionCode);
+  return url ? { ok: true, url } : { ok: false, error: "We couldn't reach Paystack just now. Please try again in a minute." };
 }

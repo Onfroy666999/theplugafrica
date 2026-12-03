@@ -7,9 +7,13 @@ import "server-only";
 const API = () => (process.env.PAYSTACK_API_URL || "https://api.paystack.co").replace(/\/+$/, "");
 const key = () => process.env.PAYSTACK_SECRET_KEY ?? "";
 export const planCode = () => process.env.PAYSTACK_PLAN_CODE ?? "";
+/** The business listing fee's monthly plan (#156), e.g. GHS 100/month. Its price is set in Paystack, not here. */
+export const listingPlanCode = () => process.env.PAYSTACK_LISTING_PLAN_CODE ?? "";
 
 /** Both settings present: the membership can take payments. Until then the page says it opens soon. */
 export const paystackReady = () => Boolean(key() && planCode());
+/** The key and the listing plan: businesses can pay their monthly listing fee. */
+export const listingFeeReady = () => Boolean(key() && listingPlanCode());
 /** The secret key alone is enough for one-off payments such as concierge fees (#84). */
 export const paystackKeySet = () => Boolean(key());
 
@@ -36,11 +40,11 @@ async function call<T>(path: string, init: { method?: "GET" | "POST"; body?: unk
 }
 
 /** Starts a checkout that subscribes the customer to the membership plan. The plan sets the amount. */
-export function initializeSubscription(o: { email: string; callbackUrl: string; metadata: Record<string, string> }) {
+export function initializeSubscription(o: { email: string; callbackUrl: string; metadata: Record<string, string>; plan?: string }) {
   return call<{ authorization_url: string; reference: string }>("/transaction/initialize", {
     method: "POST",
     // Paystack requires an amount, but a plan replaces it with the plan's own amount.
-    body: { email: o.email, amount: 100, plan: planCode(), callback_url: o.callbackUrl, metadata: o.metadata },
+    body: { email: o.email, amount: 100, plan: o.plan ?? planCode(), callback_url: o.callbackUrl, metadata: o.metadata },
   });
 }
 
@@ -89,15 +93,20 @@ export async function manageLink(code: string) {
   return (await call<{ link: string }>(`/subscription/${encodeURIComponent(code)}/manage/link`))?.link ?? null;
 }
 
-let price: { at: number; value: { amount: number; currency: string } | null } | null = null;
+const prices = new Map<string, { at: number; value: { amount: number; currency: string } | null }>();
 
-/** The plan's price as set in Paystack (pesewas), kept for an hour. null if Paystack isn't set up or can't be reached. */
-export async function planPrice() {
-  if (!paystackReady()) return null;
-  if (price && Date.now() - price.at < 3_600_000) return price.value;
-  const plan = await call<{ amount: number; currency: string }>(`/plan/${encodeURIComponent(planCode())}`);
-  price = { at: Date.now(), value: plan ? { amount: plan.amount, currency: plan.currency } : null };
-  return price.value;
+/**
+ * A plan's price as set in Paystack (pesewas), kept for an hour: the membership by default, or the listing fee.
+ * null if Paystack isn't set up or can't be reached.
+ */
+export async function planPrice(code = planCode()) {
+  if (!key() || !code) return null;
+  const known = prices.get(code);
+  if (known && Date.now() - known.at < 3_600_000) return known.value;
+  const plan = await call<{ amount: number; currency: string }>(`/plan/${encodeURIComponent(code)}`);
+  const value = plan ? { amount: plan.amount, currency: plan.currency } : null;
+  prices.set(code, { at: Date.now(), value });
+  return value;
 }
 
 /** Paystack signs each webhook with HMAC-SHA512 of the raw body, using the secret key. */

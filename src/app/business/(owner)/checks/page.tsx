@@ -8,7 +8,7 @@ const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long"
 
 /** What to email, what the team has checked, and the agreement: read, sign, keep a copy (issue #154). */
 export default async function Checks() {
-  const { business: b } = await requireOwner("/business/checks");
+  const { business: b, viewer } = await requireOwner("/business/checks");
   const ref = businessRef(b);
   return (
     <div className="space-y-5">
@@ -25,7 +25,7 @@ export default async function Checks() {
             <li key={d}>{d}</li>
           ))}
         </ul>
-        {!b.documentsSentAt && <DocumentsSentButton />}
+        {!b.documentsSentAt && !viewer && <DocumentsSentButton />}
         <h3 className="mt-6 font-semibold">What our team has checked</h3>
         <ul className="mt-3 divide-y divide-line rounded-card border border-line">
           {b.credentials.map((c) => (
@@ -68,7 +68,7 @@ export default async function Checks() {
                 ))}
               </div>
               <div className="mt-6">
-                <SignForm business={b.name} />
+                {viewer ? <p className="text-[14.5px] text-navy/65">Not signed yet.</p> : <SignForm business={b.name} />}
               </div>
             </>
           )}

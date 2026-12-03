@@ -4,6 +4,15 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Added
+- **Business dashboard** (#156, design G), for businesses on the site (In review or Verified):
+  - **Overview**: leads, deals, sales from The Plug and rating for the last 30 days; sales by month; "Needs your attention" (new leads, fees due, the listing fee, verification); latest reviews.
+  - **Leads & requests**: everyone who contacted the business through The Plug, by name and reference. **Customers' phone numbers and email addresses are never shown.** Mark a lead replied or no deal.
+  - **Record a deal** on a lead: what it's for and the agreed price. Only the business pays The Plug's 10%; the customer is emailed the summary to confirm or report an issue, and the business is emailed its pay link.
+  - **Deals & sales**, **Fees & payments** and **Reviews** pages.
+  - The **monthly listing fee** starts once a business is Verified: paid by card or mobile money through Paystack, renewed monthly, priced from the Paystack plan (`PAYSTACK_LISTING_PLAN_CODE`; GHS 100 to begin with), cancel any time.
+  - Admin: **View the dashboard as this business** (read-only, logged in the activity log), and the listing fee's state on the business page.
+
 ## [0.22.0] - 2026-12-02
 
 ### Added
