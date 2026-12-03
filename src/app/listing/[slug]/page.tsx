@@ -12,6 +12,7 @@ import { reviewsFor, type Listing } from "@/lib/listings";
 import { abs, jsonLd, pageMeta } from "@/lib/site";
 import { AvailabilityBadge, ContactPanel } from "./ContactPanel";
 import { WriteReview } from "./WriteReview";
+import { ViewBeacon } from "@/components/market/ViewBeacon";
 
 const reviewDate = (d: Date) => new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "Africa/Accra" }).format(d);
 
@@ -68,6 +69,7 @@ export default async function ListingPage({ params }: Props) {
   return (
     <main className="min-h-screen bg-white pb-20 text-navy lg:pb-0">
       {!l.isExample && <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(businessLd(l))} />}
+      {!l.isExample && <ViewBeacon slug={l.slug} />}
       <Header />
       <div className="mx-auto max-w-[1280px] px-5 pt-6 md:px-8">
         <Breadcrumbs

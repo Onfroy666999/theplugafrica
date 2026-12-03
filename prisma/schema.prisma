@@ -108,6 +108,11 @@ model Business {
   /// Pay through The Plug (#167): the team's per-business switch (also needs SPLIT_PAYMENTS=on), and the business's
   /// Paystack subaccount. Only a label like "MTN Mobile Money ••• 1234" is stored, never the full account number.
   splitEnabled        Boolean              @default(false)
+  /// Settings (#171): where customer requests are emailed (else the public email, else the owner's), and where
+  /// The Plug's emails about quotes, deals and fees go (else the owner's sign-in email).
+  requestEmail        String?
+  alertEmail          String?
+  views               ListingViewDay[]
   payoutSubaccount    String?              @unique
   payoutLabel         String?
   payoutSetAt         DateTime?
@@ -556,4 +561,16 @@ model Quote {
 
   @@index([businessId, createdAt])
   @@index([status, validUntil])
+}
+
+/// Listing views (#171): people who opened a listing, one per visitor per business per day (bots, the owner and the
+/// team aren't counted). Counted by a beacon from the browser, so link previews and crawlers don't add to it.
+model ListingViewDay {
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  day        DateTime @db.Date
+  views      Int      @default(0)
+
+  @@id([businessId, day])
+  @@index([day])
 }

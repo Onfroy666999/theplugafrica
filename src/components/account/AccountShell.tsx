@@ -1,5 +1,7 @@
-// The signed-in area's frame (issue #136, layout E): a person card and a side menu on the left, the section on the
-// right. Customers use it now; the business dashboard will use the same frame with its own sections.
+// The signed-in area's frame (issue #136, layout E; a full-height sidebar since #171): on desktop a sidebar flush
+// with the left edge, sticky under the site header, holding the person and the menu; the section fills the rest of
+// the screen. On phones the menu is a swipeable row of tabs under a compact person line. Customers and businesses
+// both use it, each with their own menu.
 import { AccountNav, type AccountNavItem } from "./AccountNav";
 
 export type { AccountNavItem };
@@ -7,21 +9,24 @@ export type { AccountNavItem };
 export function AccountShell({ person, nav, footer, children }: { person: { name: string; sub: string }; nav: AccountNavItem[]; footer?: React.ReactNode; children: React.ReactNode }) {
   const initials = person.name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
   return (
-    <div className="bg-cream">
-      <div className="mx-auto flex max-w-[1280px] flex-col gap-6 px-5 py-6 md:px-8 lg:flex-row lg:gap-8 lg:py-8">
-        <aside className="flex shrink-0 flex-col gap-4 lg:w-[260px]">
-          <div className="flex items-center gap-3.5 rounded-panel border border-line bg-white p-5">
-            <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-navy text-[15px] font-semibold text-white">{initials}</span>
-            <span className="min-w-0">
-              <span className="block truncate font-semibold">{person.name}</span>
-              <span className="block truncate text-[13px] text-navy/65">{person.sub}</span>
-            </span>
-          </div>
-          <AccountNav items={nav} />
-          {footer}
-        </aside>
-        <main className="min-w-0 flex-1 pb-12">{children}</main>
-      </div>
+    <div className="bg-cream lg:flex">
+      <aside className="border-b border-line bg-white lg:sticky lg:top-[72px] lg:flex lg:h-[calc(100dvh-72px)] lg:w-[272px] lg:shrink-0 lg:flex-col lg:border-r lg:border-b-0">
+        <div className="flex items-center gap-3 px-5 pt-4 pb-2 lg:border-b lg:border-line lg:px-5 lg:py-5">
+          <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-navy text-[14px] font-semibold text-white lg:h-11 lg:w-11">
+            {initials}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-semibold">{person.name}</span>
+            <span className="block truncate text-[13px] text-navy/65">{person.sub}</span>
+          </span>
+        </div>
+        <AccountNav items={nav} />
+        {footer && <div className="hidden border-t border-line p-4 lg:mt-auto lg:block">{footer}</div>}
+      </aside>
+      <main className="min-w-0 flex-1 px-5 pt-6 pb-16 md:px-8 lg:px-10 lg:pt-8">
+        <div className="mx-auto max-w-[1180px]">{children}</div>
+        {footer && <div className="mt-10 lg:hidden">{footer}</div>}
+      </main>
     </div>
   );
 }
