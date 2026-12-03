@@ -1,21 +1,24 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CatIcon, Search } from "@/components/market/Icons";
 import { ListingCard } from "@/components/market/ListingCard";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Select } from "@/components/ui/Select";
-import { Switch } from "@/components/ui/Switch";
+import { PageSheet, SheetClose } from "@/components/ui/Sheet";
 import { CATS, LISTING_CATS, type CatKey } from "@/lib/directory";
 import { CITIES, type CardListing } from "@/lib/listings";
-import { searchListings } from "@/lib/search";
+import { facetCounts, priceBuckets, searchListings, type SearchFilters } from "@/lib/search";
+import { ActiveFilters, EMPTY_FILTERS, FilterPanel, activeCount, type FilterState } from "./Filters";
 
 const SORT_OPTIONS = [
   { value: "relevant", label: "Most relevant" },
   { value: "rating", label: "Highest rated" },
   { value: "reviews", label: "Most reviewed" },
+  { value: "price-asc", label: "Lowest price" },
+  { value: "price-desc", label: "Highest price" },
 ];
 const CITY_OPTIONS = [
   { value: "all", label: "All cities" },
@@ -50,8 +53,12 @@ export function ExploreClient({
   const cityParam = params.get("city");
   const city = cityParam && CITIES.includes(cityParam) ? cityParam : "";
   const [q, setQ] = useState(params.get("q") ?? "");
-  const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [sort, setSort] = useState("relevant");
+  // Filters (issue #178): Who's selling, price and the category's own questions. The questions differ by category,
+  // so they reset when the category changes.
+  const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => setFilters((f) => ({ ...f, facets: {} })), [cat]);
 
   // Filters only change the URL in the browser (issue #63): every listing is already here, so there's no need to ask the
   // server to render the page again. Next.js keeps useSearchParams in sync with history.replaceState.
@@ -63,7 +70,19 @@ export function ExploreClient({
     setUrl(p.toString());
   };
 
-  const results = useMemo(() => searchListings(listings, { q, cat, city, verifiedOnly, sort }), [listings, q, cat, city, verifiedOnly, sort]);
+  const base: SearchFilters = { q, cat, city, sort, verifiedOnly: filters.verifiedOnly, priceMin: filters.priceMin, priceMax: filters.priceMax, facets: filters.facets };
+  const results = useMemo(() => searchListings(listings, base), [listings, q, cat, city, sort, filters]); // eslint-disable-line react-hooks/exhaustive-deps
+  const side = useMemo(() => {
+    const counts = facetCounts(listings, base, cat);
+    const unpriced = searchListings(listings, { ...base, priceMin: null, priceMax: null });
+    const prices = unpriced.map((l) => l.from?.pesewas).filter((p): p is number => p != null);
+    const sellers = {
+      verified: searchListings(listings, { ...base, verifiedOnly: true }).length,
+      all: searchListings(listings, { ...base, verifiedOnly: false }).length,
+    };
+    return { counts, prices, buckets: priceBuckets(prices), sellers };
+  }, [listings, q, cat, city, filters]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nActive = activeCount(filters);
 
   const catName = CATS.find((c) => c.key === cat)?.name;
 
@@ -115,11 +134,16 @@ export function ExploreClient({
               onChange={setSort}
             />
           </div>
-          <Switch
-            checked={verifiedOnly}
-            onChange={setVerifiedOnly}
-            label="Verified only"
-          />
+          <button
+            type="button"
+            onClick={() => setSheet(true)}
+            className={`press flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-[14px] font-medium lg:hidden ${nActive ? "border-navy bg-navy text-white" : "border-navy/15 bg-white text-navy hover:border-navy/35"}`}
+          >
+            <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" aria-hidden="true">
+              <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6" />
+            </svg>
+            Filters{nActive ? ` · ${nActive}` : ""}
+          </button>
         </div>
       </div>
 
@@ -133,7 +157,15 @@ export function ExploreClient({
         />
       )}
 
-      <p className="mt-6 text-[14px] text-navy/65">
+      <div className="mt-6 lg:grid lg:grid-cols-[288px_minmax(0,1fr)] lg:gap-10">
+        <aside aria-label="Filters" className="hidden lg:block">
+          <div className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto pr-2 pb-8 [scrollbar-width:thin]">
+            <FilterPanel cat={cat} state={filters} onChange={setFilters} counts={side.counts} prices={side.prices} buckets={side.buckets} sellers={side.sellers} stacked />
+          </div>
+        </aside>
+        <div className="min-w-0">
+      <ActiveFilters cat={cat} state={filters} onChange={setFilters} />
+      <p className={`${nActive ? "mt-4" : ""} text-[14px] text-navy/65`}>
         {results.length} {results.length === 1 ? "result" : "results"}
         {results.some((l) => l.isExample) &&
           " · Example listings while real businesses are added"}
@@ -141,7 +173,7 @@ export function ExploreClient({
 
       {/* A light CSS fade as results appear. No layout animation: measuring and moving every card made this page
           about four times heavier on phones (issue #76). */}
-      <div className="mt-4 grid grid-cols-1 gap-x-5 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-4 grid grid-cols-1 gap-x-5 gap-y-9 sm:grid-cols-2 xl:grid-cols-3">
         {results.map((l, i) => (
           <div key={l.slug} className="fade-in">
             <ListingCard l={l} priority={i < 2} />
@@ -163,7 +195,7 @@ export function ExploreClient({
               variant="secondary"
               onClick={() => {
                 setQ("");
-                setVerifiedOnly(false);
+                setFilters(EMPTY_FILTERS);
                 setUrl("");
               }}
             >
@@ -173,6 +205,41 @@ export function ExploreClient({
           </div>
         </div>
       )}
+        </div>
+      </div>
+
+      {/* Phones (#178, canvas board P): the filters as a full-screen Refine page with a live count. */}
+      <PageSheet open={sheet} onOpenChange={setSheet} title="Filters">
+        <header className="flex h-[60px] shrink-0 items-center justify-between border-b border-navy/[0.08] px-3">
+          <SheetClose aria-label="Close filters" className="press flex h-11 w-11 items-center justify-center rounded-full hover:bg-navy/[0.05]">
+            <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+              <path fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </SheetClose>
+          <p className="font-heading text-[17px] font-bold text-navy">Filters</p>
+          <button type="button" onClick={() => setFilters(EMPTY_FILTERS)} className="press h-11 px-3 text-[14.5px] font-semibold text-navy underline underline-offset-4">
+            Reset
+          </button>
+        </header>
+        <div className="flex-1 overflow-y-auto px-5 pt-5 pb-8">
+          <p className="font-heading text-[30px] leading-tight font-extrabold tracking-[-0.03em] text-navy">
+            {results.length} {results.length === 1 ? "result" : "results"}
+          </p>
+          <p className="mt-1 mb-7 text-[14.5px] text-navy/60">
+            {catName ?? "All categories"}
+            {city ? ` in ${city}` : ""}
+          </p>
+          <FilterPanel cat={cat} state={filters} onChange={setFilters} counts={side.counts} prices={side.prices} buckets={side.buckets} sellers={side.sellers} stacked />
+        </div>
+        <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-navy/[0.08] bg-white px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <button type="button" onClick={() => setFilters(EMPTY_FILTERS)} className="press h-12 text-[15px] font-semibold text-navy underline underline-offset-4">
+            Clear all
+          </button>
+          <Button size="lg" onClick={() => setSheet(false)}>
+            Show {results.length} {results.length === 1 ? "result" : "results"}
+          </Button>
+        </footer>
+      </PageSheet>
     </div>
   );
 }

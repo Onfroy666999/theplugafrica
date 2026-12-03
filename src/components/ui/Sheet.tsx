@@ -26,3 +26,21 @@ export function Sheet({ open, onOpenChange, title, children }: { open: boolean; 
 }
 
 export const SheetTitle = Dialog.Title;
+export const SheetClose = Dialog.Close;
+
+/**
+ * The same dialog as a full-screen page (issue #178): for long, sectioned choices on phones such as search filters.
+ * The content brings its own header (with SheetClose) and footer; it scrolls between them.
+ */
+export function PageSheet({ open, onOpenChange, title, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; children: React.ReactNode }) {
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => onOpenChange(o)}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="ui-backdrop fixed inset-0 z-[90] bg-navy/40" />
+        <Dialog.Popup aria-label={title} className="ui-sheet fixed inset-0 z-[91] flex flex-col bg-white outline-none">
+          {children}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

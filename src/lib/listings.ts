@@ -1,3 +1,4 @@
+import { fieldsFor, parseDetails, type Details } from "./category-details";
 // EXAMPLE DATA ONLY. Every business, rating and review below is invented for the design
 // and is labelled "Example" in the UI. Replace with real, verified businesses before launch.
 
@@ -44,13 +45,26 @@ export type Listing = {
  * What a listing card and the Explore search need (issue #76). Pages send only this to the browser, not full listings
  * with descriptions, credentials and every photo: that data was most of the work on phones.
  */
-export type CardListing = Pick<Listing, "slug" | "name" | "cat" | "kind" | "city" | "area" | "blurb" | "status" | "rating" | "reviewCount" | "isExample" | "images" | "from">;
+export type CardListing = Pick<Listing, "slug" | "name" | "cat" | "kind" | "city" | "area" | "blurb" | "status" | "rating" | "reviewCount" | "isExample" | "images" | "from"> & {
+  /** Answers to the category's filterable questions only (issue #178), for search filters. */
+  facts?: Details;
+};
 
 /** A listing trimmed for cards and search: the fields above, and only the first photo. */
 export const toCardListing = (l: Listing): CardListing => ({
   slug: l.slug, name: l.name, cat: l.cat, kind: l.kind, city: l.city, area: l.area, blurb: l.blurb, status: l.status,
   rating: l.rating, reviewCount: l.reviewCount, isExample: l.isExample, images: l.images.slice(0, 1), from: l.from ?? null,
+  facts: filterFacts(l.cat, l.details),
 });
+
+/** Only the answers search can filter by, so cards stay small. */
+function filterFacts(cat: string, json?: string): Details | undefined {
+  if (!json || json === "{}") return undefined;
+  const d = parseDetails(json);
+  const out: Details = {};
+  for (const f of fieldsFor(cat)) if (f.filter && d[f.key] !== undefined) out[f.key] = d[f.key];
+  return Object.keys(out).length ? out : undefined;
+}
 
 const REVIEWS: Record<CatKey, Review[]> = {
   rentals: [
