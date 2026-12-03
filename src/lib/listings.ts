@@ -7,6 +7,8 @@ import type { CatKey } from "./directory";
 export type Review = { name: string; when: string; rating: number; text: string };
 
 export type Listing = {
+  /** The database id (absent on the design's built-in examples). */
+  id?: string;
   slug: string;
   name: string;
   cat: CatKey;
@@ -38,6 +40,8 @@ export type Listing = {
   payments?: string;
   areasServed?: string;
   sinceYear?: number | null;
+  /** Items for sale on show (issue #183): the kind, how many, and the lowest price. */
+  forSale?: { kind: string; count: number; fromPesewas: number };
   prices?: { id: string; group: string; name: string; note: string | null; duration: string | null; unit: string; pricePesewas: number | null; popular: boolean }[];
 };
 
@@ -45,7 +49,7 @@ export type Listing = {
  * What a listing card and the Explore search need (issue #76). Pages send only this to the browser, not full listings
  * with descriptions, credentials and every photo: that data was most of the work on phones.
  */
-export type CardListing = Pick<Listing, "slug" | "name" | "cat" | "kind" | "city" | "area" | "blurb" | "status" | "rating" | "reviewCount" | "isExample" | "images" | "from"> & {
+export type CardListing = Pick<Listing, "slug" | "name" | "cat" | "kind" | "city" | "area" | "blurb" | "status" | "rating" | "reviewCount" | "isExample" | "images" | "from" | "forSale"> & {
   /** Answers to the category's filterable questions only (issue #178), for search filters. */
   facts?: Details;
 };
@@ -54,6 +58,7 @@ export type CardListing = Pick<Listing, "slug" | "name" | "cat" | "kind" | "city
 export const toCardListing = (l: Listing): CardListing => ({
   slug: l.slug, name: l.name, cat: l.cat, kind: l.kind, city: l.city, area: l.area, blurb: l.blurb, status: l.status,
   rating: l.rating, reviewCount: l.reviewCount, isExample: l.isExample, images: l.images.slice(0, 1), from: l.from ?? null,
+  ...(l.forSale && { forSale: l.forSale }),
   facts: filterFacts(l.cat, l.details),
 });
 

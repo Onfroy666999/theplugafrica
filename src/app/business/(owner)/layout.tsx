@@ -5,6 +5,7 @@ import { stopViewAs } from "@/app/admin/actions";
 import { businessBadges } from "@/lib/business-dashboard";
 import { requireOwner } from "@/lib/business-owner";
 import { find, BUSINESS_STATUS } from "@/lib/status";
+import { kindForBusiness } from "@/lib/sale-items-server";
 
 export const metadata: Metadata = { title: "Your business — The Plug Africa", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -17,7 +18,8 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
   const { business, viewer } = await requireOwner("/business");
   const live = business.status === "verified";
   const listed = live || business.status === "in_review";
-  const badges = listed ? await businessBadges(business.id) : { newLeads: 0, feesDue: 0, toConfirm: 0 };
+  const [badges, sells] = await Promise.all([listed ? businessBadges(business.id) : { newLeads: 0, feesDue: 0, toConfirm: 0 }, kindForBusiness(business.id)]);
+  const pricesLabel = sells ? "Prices & items" : "Prices & details";
   const nav: AccountNavItem[] = listed
     ? [
         { href: "/business", label: "Overview", group: "Business" },
@@ -26,14 +28,14 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
         { href: "/business/reviews", label: "Reviews", badge: business.reviewCount || undefined },
         { href: "/business/fees", group: "Money", label: "Fees & payments", badge: badges.feesDue ? `${badges.feesDue} due` : undefined, tone: badges.feesDue ? "alert" : undefined },
         { href: "/business/listing", label: "Your listing & photos", group: "Your listing" },
-        { href: "/business/prices", label: "Prices & details" },
+        { href: "/business/prices", label: pricesLabel },
         { href: "/business/checks", label: "Agreement & checks" },
         { href: "/business/settings", label: "Settings" },
       ]
     : [
         { href: "/business", label: "Getting listed" },
         { href: "/business/listing", label: "Your listing & photos" },
-        { href: "/business/prices", label: "Prices & details" },
+        { href: "/business/prices", label: pricesLabel },
         { href: "/business/checks", label: "Agreement & checks" },
       ];
   if (!viewer) nav.push({ href: "/account", label: "Your personal account", group: listed ? "You" : undefined });
