@@ -5,6 +5,7 @@ import { businessOverview } from "@/lib/business-dashboard";
 import { onboarding, type OwnedBusiness } from "@/lib/business-owner";
 import { describeListingFee, listingFeePaid } from "@/lib/listing-fee";
 import { formatGhs } from "@/lib/membership-plan";
+import { viewsSummary } from "@/lib/listing-views";
 import { listingFeeReady, listingPlanCode, planPrice } from "@/lib/paystack";
 import { dateFmt, PageTitle, SalesChart, Stars, StatTile } from "./parts";
 
@@ -20,7 +21,7 @@ function waited(since: Date, now = new Date()) {
 
 /** The dashboard's overview (issue #156, mockup G): the last 30 days, sales by month, and what needs doing. */
 export async function Overview({ b, viewing }: { b: OwnedBusiness; viewing: boolean }) {
-  const [o, price] = await Promise.all([businessOverview(b.id), listingFeeReady() ? planPrice(listingPlanCode()) : null]);
+  const [o, price, views] = await Promise.all([businessOverview(b.id), listingFeeReady() ? planPrice(listingPlanCode()) : null, viewsSummary(b.id)]);
   const s = onboarding(b);
   const verified = b.status === "verified";
   const feePaid = listingFeePaid(b.listingFee);
@@ -73,7 +74,13 @@ export async function Overview({ b, viewing }: { b: OwnedBusiness; viewing: bool
         action={!viewing && <LinkButton href="/business/leads">Record a deal</LinkButton>}
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <StatTile
+          label="Listing views"
+          value={views.last30.toLocaleString("en-GB")}
+          note={views.change === null ? "People who opened your page" : `${views.change >= 0 ? "+" : ""}${views.change}% vs the 30 days before`}
+          tone={views.change !== null && views.change > 0 ? "ok" : undefined}
+        />
         <StatTile label="Leads" value={o.leads} note={`${o.leadsSplit.direct} direct · ${o.leadsSplit.concierge} through the concierge`} />
         <StatTile label="Deals" value={o.deals} note={`${o.confirmed} confirmed by customers`} />
         <StatTile label="Sales from The Plug" value={formatGhs(o.salesPesewas)} note="Deals recorded" />
