@@ -4,6 +4,8 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-04
+
 ### Added
 - **Items for sale on listings, cars first** (#183), from the approved mockups (canvas boards J, L, N):
   - Businesses that offer **Vehicles for sale** get a **Cars for sale** tab under Dashboard › Your listing › **Prices & items**. The team gets the same tab on the business's admin page. A car has condition, make, model, year, mileage, gearbox, fuel, colour, customs duty, registration, exchange, price (with an optional earlier price shown crossed out), a description and up to 12 photos. Cars can be marked **Arriving** (with a date), **Sold** (they leave the listing but stay in the list) or shown again. A car with fewer than 5 photos gets a nudge.
