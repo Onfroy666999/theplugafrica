@@ -4,6 +4,8 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-04
+
 ### Added
 - **Price lists, details and practical info on listings** (#175), from the approved mockups (canvas boards K, L, O):
   - Businesses (Dashboard › Your listing › **Prices & details**) and the team (the business's admin page) edit: a **price list** in sections, each price fixed, "from", per hour, day or month, or "on request", with duration, a short note and one "Most asked for" per section; the **category's own questions** (cleaning: team, notice, supplies, insurance, staff checks; rentals: type, bedrooms, furnished, shortest stay; and so on); **opening hours**, payment methods, areas served and the year they started.
