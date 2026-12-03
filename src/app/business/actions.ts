@@ -18,6 +18,10 @@ import { canStartListingFee, getListingFee } from "@/lib/listing-fee";
 import { formatGhs } from "@/lib/membership-plan";
 import { disableSubscription, initializeSubscription, listingFeeReady, listingPlanCode, manageLink } from "@/lib/paystack";
 import { abs } from "@/lib/site";
+import { respondToReportedDeal } from "@/lib/follow-ups";
+import { QUOTE_DAYS, customerEmailOf, sendQuoteEmail } from "@/lib/quotes";
+import { token as randomToken } from "@/lib/fee-server";
+import { makeRef } from "@/lib/validation";
 
 // The business owner's side of getting listed (issue #154). Every action checks, on the server, that the signed-in
 // visitor owns the business; nothing here can touch another business.
@@ -310,4 +314,78 @@ export async function listingCardLink(): Promise<CheckoutResult> {
   if (!s?.subscriptionCode) return { ok: false, error: "Your listing fee is still being set up with Paystack. Please try again in a few minutes." };
   const url = await manageLink(s.subscriptionCode);
   return url ? { ok: true, url } : { ok: false, error: "We couldn't reach Paystack just now. Please try again in a minute." };
+}
+
+// ---- Quotes and customer-reported deals (issues #162, #163) ----
+
+const QuoteSchema = z.object({
+  enquiryId: z.string().trim().min(1).max(40),
+  description: z.string().trim().min(3, "Say what the quote is for.").max(200),
+  details: z.string().trim().max(2000).optional().transform((v) => v || null),
+  value: z.string().trim().min(1, "Enter the price.").max(30),
+  days: z.coerce.number().int().refine((d) => (QUOTE_DAYS as readonly number[]).includes(d), "Choose how long the quote is valid."),
+});
+
+/**
+ * The business sends a quote to someone who contacted it through The Plug. The customer gets an email link to accept
+ * (the deal is then recorded automatically) or decline. A new quote on the same lead replaces an open one.
+ */
+export async function sendQuote(fd: FormData): Promise<Result> {
+  const o = await owner();
+  if (!o) return GONE;
+  const b = o.business;
+  if (!["in_review", "verified"].includes(b.status)) return { ok: false, error: "You can send quotes once your listing is on the site." };
+  const parsed = QuoteSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message, field: String(parsed.error.issues[0].path[0]) };
+  const value = parseCedis(parsed.data.value);
+  if (!value) return { ok: false, error: "Enter the price in cedis, for example 1200 or 1,200.50.", field: "value" };
+  const e = await db.enquiry.findFirst({ where: { id: parsed.data.enquiryId, businessId: b.id }, select: { id: true, email: true, user: { select: { email: true } }, _count: { select: { deals: true } } } });
+  if (!e) return { ok: false, error: "That lead isn't one of yours." };
+  if (e._count.deals) return { ok: false, error: "A deal is already recorded for this lead." };
+  if (!customerEmailOf(e)) return { ok: false, error: "This customer didn't leave an email address, so we can't send them a quote. Record the deal instead once you agree." };
+  if ((await hit(`owner-quotes:${b.id}`, 3600)) > 30) return { ok: false, error: "You've sent a lot of quotes in the last hour. Please try again later." };
+
+  const q = await db.$transaction(async (tx) => {
+    await tx.quote.updateMany({ where: { enquiryId: e.id, status: "sent" }, data: { status: "withdrawn" } });
+    return tx.quote.create({
+      data: {
+        ref: makeRef("QTE"),
+        token: randomToken(),
+        businessId: b.id,
+        enquiryId: e.id,
+        description: parsed.data.description,
+        details: parsed.data.details,
+        pricePesewas: value,
+        validUntil: new Date(Date.now() + parsed.data.days * 86_400_000),
+      },
+    });
+  });
+  if (!(await sendQuoteEmail(q.id))) {
+    await db.quote.update({ where: { id: q.id }, data: { status: "withdrawn" } });
+    return { ok: false, error: "The email to your customer didn't send. Please try again in a minute." };
+  }
+  await db.enquiry.updateMany({ where: { id: e.id, businessState: "new" }, data: { businessState: "replied" } });
+  revalidatePath("/business/leads");
+  return { ok: true };
+}
+
+/** Withdraws an open quote (e.g. sent by mistake). */
+export async function withdrawQuote(quoteId: string): Promise<Result> {
+  const o = await owner();
+  if (!o) return GONE;
+  const r = await db.quote.updateMany({ where: { id: String(quoteId), businessId: o.business.id, status: "sent" }, data: { status: "withdrawn" } });
+  if (!r.count) return { ok: false, error: "That quote can't be withdrawn: it's been answered, has expired or isn't yours." };
+  revalidatePath("/business/leads");
+  return { ok: true };
+}
+
+/** The business confirms (fee due) or disputes (team told) a deal its customer reported after a follow-up. */
+export async function answerReportedDeal(dealId: string, response: string, note = ""): Promise<Result> {
+  const o = await owner();
+  if (!o) return GONE;
+  if (response !== "confirmed" && response !== "disputed") return { ok: false, error: "Unknown answer." };
+  const b = o.business;
+  const r = await respondToReportedDeal(String(dealId), b.id, response, String(note), { name: b.name, email: o.user.email, phone: b.phone });
+  if (r.ok) revalidatePath("/business");
+  return r;
 }

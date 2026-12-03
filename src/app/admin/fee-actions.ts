@@ -7,6 +7,7 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { createDeal, dealRef, feeForEmail, payUrl, sendDealThanks, sendFeeEmail } from "@/lib/fee-server";
 import { businessRate, customerRate, parseCedis } from "@/lib/fees";
+import { respondToReportedDeal } from "@/lib/follow-ups";
 import { formatGhs } from "@/lib/membership-plan";
 
 // Concierge fees in the admin (issue #84). Editors record deals and mark fees paid; owners waive or cancel them.
@@ -132,4 +133,24 @@ export async function updateFee(id: string, action: (typeof FEE_ACTIONS)[number]
   }
   revalidatePath("/admin/fees");
   return { ok: true, message: action === "resend" ? "Sent." : undefined };
+}
+
+/**
+ * The team answers for a business about a deal its customer reported after a follow-up (#163), e.g. a business with
+ * no owner account, confirmed by phone. Confirming makes the business's fee due and emails its pay link.
+ */
+export async function answerReportedDealForBusiness(dealId: string, response: string, note = ""): Promise<Simple> {
+  const admin = await requireAdmin("edit");
+  if (response !== "confirmed" && response !== "disputed") return { ok: false, error: "Unknown answer." };
+  const d = await db.conciergeDeal.findUnique({ where: { id: String(dealId) }, select: { id: true, businessName: true, valuePesewas: true, business: { select: { name: true, email: true, phone: true, owner: { select: { email: true } } } } } });
+  if (!d) return { ok: false, error: "That deal no longer exists." };
+  const r = await respondToReportedDeal(d.id, null, response, String(note) || (response === "disputed" ? `Marked disputed by ${admin.name}` : ""), {
+    name: d.business?.name ?? d.businessName,
+    email: d.business?.owner?.email ?? d.business?.email ?? null,
+    phone: d.business?.phone ?? null,
+  });
+  if (!r.ok) return r;
+  await audit(admin, "fee.record", `${response === "confirmed" ? "Confirmed" : "Disputed"} for ${d.businessName} a ${formatGhs(d.valuePesewas)} deal the customer reported`, { type: "deal", id: d.id });
+  revalidatePath("/admin/fees");
+  return { ok: true };
 }

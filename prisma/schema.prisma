@@ -105,6 +105,7 @@ model Business {
   verifiedEmailedAt   DateTime?
   waitlist            WaitlistEntry[]
   listingFee          ListingSubscription?
+  quotes              Quote[]
   isExample           Boolean              @default(false) // design placeholder, not a real business
   rating              Float?
   reviewCount         Int                  @default(0)
@@ -153,40 +154,48 @@ model Service {
 
 /// Every "Contact this business" creates one: the reference code proves the lead came from The Plug.
 model Enquiry {
-  id            String    @id @default(cuid())
-  ref           String    @unique
-  businessId    String?
-  business      Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  id                 String    @id @default(cuid())
+  ref                String    @unique
+  businessId         String?
+  business           Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
   // contact = the visitor asked for contact details; request = they sent a request through The Plug (issue #50)
-  kind          String    @default("contact")
-  name          String?
-  phone         String?
-  email         String?
-  city          String?
-  message       String?
+  kind               String    @default("contact")
+  name               String?
+  phone              String?
+  email              String?
+  city               String?
+  message            String?
   // Where and when (issue #50)
-  serviceMode   String? // my_place | their_place | elsewhere | remote
-  area          String?
-  landmark      String? // landmark or Ghana Post GPS address
-  meetingPlace  String? // where to meet or be picked up, when serviceMode = elsewhere
-  preferredDate String? // YYYY-MM-DD
-  timeOfDay     String?
-  status        String    @default("new") // new | contacted | converted | closed
-  notes         String?
+  serviceMode        String? // my_place | their_place | elsewhere | remote
+  area               String?
+  landmark           String? // landmark or Ghana Post GPS address
+  meetingPlace       String? // where to meet or be picked up, when serviceMode = elsewhere
+  preferredDate      String? // YYYY-MM-DD
+  timeOfDay          String?
+  status             String    @default("new") // new | contacted | converted | closed
+  notes              String?
   /// The business's own view of the lead (#156): new | replied | closed. A recorded deal shows as "Deal done".
-  businessState String    @default("new")
+  businessState      String    @default("new")
+  /// "Did you go ahead?" follow-ups (#163): emailed 3 days, then 10 days after the contact, until answered.
+  followUpToken      String?   @unique
+  followUp1At        DateTime?
+  followUp2At        DateTime?
+  followUpAnswer     String? // yes | talking | no
+  followUpAnsweredAt DateTime?
   // A salted hash of the visitor (never their IP): asking again for the same business within a day returns the same
   // reference instead of a new one, so review codes can't be minted in bulk (issue #94).
-  visitorHash   String?
+  visitorHash        String?
   // The visitor's account when they were signed in (issue #82); kept as a plain request if the account is deleted.
-  userId        String?
-  user          User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  createdAt     DateTime  @default(now())
+  userId             String?
+  user               User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt          DateTime  @default(now())
 
-  deals ConciergeDeal[]
+  deals  ConciergeDeal[]
+  quotes Quote[]
 
   @@index([userId])
   @@index([businessId, visitorHash, createdAt])
+  @@index([followUp1At, createdAt])
 }
 
 model ConciergeRequest {
@@ -414,6 +423,13 @@ model ConciergeDeal {
   recordedBy          Admin?            @relation(fields: [recordedById], references: [id], onDelete: SetNull)
   /// Recorded by the business from its dashboard (#156) rather than by The Plug's team.
   recordedByBusiness  Boolean           @default(false)
+  /// How the deal was recorded (#162, #163): team | business | quote (the customer accepted a quote) | customer
+  /// (the customer said yes to a follow-up; the business confirms it before any fee is due).
+  source              String            @default("team")
+  businessStatus      String            @default("confirmed") // awaiting | confirmed | disputed
+  businessRespondedAt DateTime?
+  businessNote        String?
+  quote               Quote?
   createdAt           DateTime          @default(now())
   fees                ConciergeFee[]
 
@@ -502,4 +518,29 @@ model ListingSubscription {
   updatedAt        DateTime  @updatedAt
 
   @@index([status])
+}
+
+/// A quote a business sends through The Plug (#162). The customer accepts or declines it from an emailed link;
+/// accepting records the deal automatically. The customer's contact details stay on the enquiry, never shown here.
+model Quote {
+  id            String         @id @default(cuid())
+  ref           String         @unique // QTE-XXXX-XXXX
+  token         String         @unique // the unguessable part of the customer's /quote/<token> link
+  businessId    String
+  business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  enquiryId     String
+  enquiry       Enquiry        @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  description   String
+  details       String?
+  pricePesewas  Int
+  validUntil    DateTime
+  status        String         @default("sent") // sent | accepted | declined | expired | withdrawn
+  declineReason String?
+  respondedAt   DateTime?
+  dealId        String?        @unique
+  deal          ConciergeDeal? @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  createdAt     DateTime       @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([status, validUntil])
 }
