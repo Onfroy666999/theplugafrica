@@ -1,5 +1,6 @@
 import { confirmFeePayment } from "@/lib/fee-server";
 import { applyListingEvent, isListingEvent } from "@/lib/listing-fee";
+import { confirmDealPayment } from "@/lib/split-payments";
 import { applyPaystackEvent, type PaystackEvent } from "@/lib/membership";
 import { metadataOf, signatureOk, type PaystackTransaction } from "@/lib/paystack";
 
@@ -18,9 +19,12 @@ export async function POST(req: Request) {
   }
   // Concierge fees (#84) are one-off charges marked in their metadata; the listing fee (#156) is its own plan;
   // everything else is the membership (#83).
-  const fee = event.event === "charge.success" && metadataOf(event.data as PaystackTransaction).purpose === "concierge_fee";
-  const outcome = fee
+  const purpose = event.event === "charge.success" ? metadataOf(event.data as PaystackTransaction).purpose : undefined;
+  const outcome =
+    purpose === "concierge_fee"
     ? `fee ${await confirmFeePayment(event.data as unknown as PaystackTransaction)}`
+    : purpose === "deal_payment" // paid through The Plug (#167)
+      ? `deal ${await confirmDealPayment(event.data as unknown as PaystackTransaction)}`
     : (await isListingEvent(event))
       ? await applyListingEvent(event)
       : await applyPaystackEvent(event);

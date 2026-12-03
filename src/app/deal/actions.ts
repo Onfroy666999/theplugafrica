@@ -8,6 +8,7 @@ import { formatGhs } from "@/lib/membership-plan";
 import { notifyDealIssue, notifyReview } from "@/lib/notify";
 import { limitForm, screenForm } from "@/lib/protect";
 import { makeRef } from "@/lib/validation";
+import { startDealPayment } from "@/lib/split-payments";
 
 // The customer's answers on /deal/<token> (issue #144): the token in their thank-you email is their proof, so no
 // account is needed. Each answer is screened for bots and counted against the visitor's limits like other forms.
@@ -94,4 +95,14 @@ export async function submitDealReview(token: string, fd: FormData): Promise<Res
   await db.review.create({ data: { businessId: deal.business.id, ref, name: d.name, rating: d.rating, body: d.body } });
   notifyReview({ business: deal.business.name, name: d.name, rating: d.rating, body: d.body, ref });
   return { ok: true, ref };
+}
+
+/** Pay the agreed price through The Plug (#167): opens a Paystack checkout split between the business and The Plug. */
+export async function payDeal(token: string, fd: FormData): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  if (!TOKEN.test(String(token))) return { ok: false, error: "We couldn't find this deal. Use the link in your email." };
+  const s = await screenForm(fd, { turnstile: false });
+  if (s) return { ok: false, error: s === "bot" ? "Please try again." : s };
+  const over = await limitForm("deal-pay");
+  if (over) return { ok: false, error: over };
+  return startDealPayment(String(token));
 }
