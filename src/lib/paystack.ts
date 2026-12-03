@@ -61,10 +61,50 @@ export type PaystackTransaction = {
 };
 
 /** A one-off payment in cedis (concierge fees, #84). Card and mobile money, whatever Paystack offers the customer. */
-export function initializeCharge(o: { email: string; amountPesewas: number; reference: string; callbackUrl: string; metadata: Record<string, string> }) {
+export function initializeCharge(o: {
+  email: string;
+  amountPesewas: number;
+  reference: string;
+  callbackUrl: string;
+  metadata: Record<string, string>;
+  /** Pay through The Plug (#167): settle to this business subaccount, keeping `plugPesewas` for The Plug. */
+  split?: { subaccount: string; plugPesewas: number; bearer: "account" | "subaccount" };
+}) {
   return call<{ authorization_url: string; reference: string }>("/transaction/initialize", {
     method: "POST",
-    body: { email: o.email, amount: o.amountPesewas, currency: "GHS", reference: o.reference, callback_url: o.callbackUrl, metadata: o.metadata },
+    body: {
+      email: o.email,
+      amount: o.amountPesewas,
+      currency: "GHS",
+      reference: o.reference,
+      callback_url: o.callbackUrl,
+      metadata: o.metadata,
+      ...(o.split && { subaccount: o.split.subaccount, transaction_charge: o.split.plugPesewas, bearer: o.split.bearer }),
+    },
+  });
+}
+
+export type PayoutBank = { name: string; code: string; type: string };
+let banks: { at: number; value: PayoutBank[] } | null = null;
+
+/** Ghana's banks and mobile money providers a business can be paid to (#167), kept for a day. */
+export async function payoutBanks(): Promise<PayoutBank[]> {
+  if (banks && Date.now() - banks.at < 86_400_000) return banks.value;
+  const list = await call<{ name: string; code: string; type?: string; active?: boolean; currency?: string }[]>("/bank?country=ghana&currency=GHS&perPage=200");
+  if (!list) return banks?.value ?? [];
+  const value = list.filter((b) => b.active !== false && b.code).map((b) => ({ name: b.name, code: b.code, type: b.type ?? "" }));
+  banks = { at: Date.now(), value };
+  return value;
+}
+
+/**
+ * A Paystack subaccount for a business (#167): Paystack settles the business's share of each payment straight to
+ * this bank or mobile money account. `percentage_charge` is a default; each payment sets The Plug's exact amount.
+ */
+export function createSubaccount(o: { businessName: string; bankCode: string; accountNumber: string; percent: number; email: string; description: string }) {
+  return call<{ subaccount_code: string; account_name?: string; settlement_bank?: string }>("/subaccount", {
+    method: "POST",
+    body: { business_name: o.businessName, settlement_bank: o.bankCode, account_number: o.accountNumber, percentage_charge: o.percent, primary_contact_email: o.email, description: o.description },
   });
 }
 

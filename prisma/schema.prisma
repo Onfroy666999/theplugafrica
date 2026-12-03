@@ -105,6 +105,14 @@ model Business {
   verifiedEmailedAt   DateTime?
   waitlist            WaitlistEntry[]
   listingFee          ListingSubscription?
+  /// Pay through The Plug (#167): the team's per-business switch (also needs SPLIT_PAYMENTS=on), and the business's
+  /// Paystack subaccount. Only a label like "MTN Mobile Money ••• 1234" is stored, never the full account number.
+  splitEnabled        Boolean              @default(false)
+  payoutSubaccount    String?              @unique
+  payoutLabel         String?
+  payoutSetAt         DateTime?
+  payoutTermsVersion  String?
+  payoutTermsAt       DateTime?
   quotes              Quote[]
   isExample           Boolean              @default(false) // design placeholder, not a real business
   rating              Float?
@@ -429,6 +437,11 @@ model ConciergeDeal {
   businessStatus      String            @default("confirmed") // awaiting | confirmed | disputed
   businessRespondedAt DateTime?
   businessNote        String?
+  /// Paid through The Plug (#167): the customer paid the agreed price by Paystack; the business's share was settled to
+  /// its subaccount and The Plug's fee kept back at the same time.
+  paidViaPlugAt       DateTime?
+  paystackRef         String?           @unique
+  paidPesewas         Int?
   quote               Quote?
   createdAt           DateTime          @default(now())
   fees                ConciergeFee[]

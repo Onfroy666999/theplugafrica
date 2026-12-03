@@ -4,6 +4,14 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-04
+
+### Added
+- **Pay through The Plug** (#167), **switched off** until a lawyer confirms the Bank of Ghana position and the payment terms (site-wide `SPLIT_PAYMENTS=on`, plus the team's switch per business on its admin page):
+  - The business gives a payout account (bank or mobile money) and accepts the payment terms (a draft for legal review). Paystack holds it as a subaccount; The Plug keeps only the provider and the last four digits.
+  - On a direct deal, the customer can pay the agreed price from their deal summary, by card or mobile money. Paystack settles the business's share straight to the business and keeps The Plug's fee back, so that fee is marked paid automatically. Paystack's charges come out of the business's share.
+  - Concierge deals keep their separate fee links.
+
 ## [0.24.0] - 2026-12-03
 
 ### Added

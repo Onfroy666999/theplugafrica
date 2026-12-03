@@ -6,6 +6,9 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { describeListingFee } from "@/lib/listing-fee";
 import { viewAsBusiness } from "@/app/admin/actions";
+import { splitPaymentsOn } from "@/lib/split-payments";
+import { can } from "@/lib/roles";
+import { SplitSwitch } from "./SplitSwitch";
 import { BUSINESS_STATUS, find } from "@/lib/status";
 import { BusinessForm } from "../BusinessForm";
 import { allServiceOptions } from "../serviceOptions";
@@ -14,7 +17,7 @@ import { PageHeader, fmtDate } from "../../ui";
 
 export default async function EditBusiness({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
   // Checked here too: on client-side navigation the layout (and its check) isn't run again.
-  await requireAdmin();
+  const admin = await requireAdmin();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const b = await db.business.findUnique({ where: { id }, include: { credentials: { orderBy: { position: "asc" } }, services: { select: { id: true } }, owner: { select: { email: true } }, listingFee: true, waitlist: { select: { ref: true }, take: 1 } } });
   if (!b) notFound();
@@ -36,6 +39,19 @@ export default async function EditBusiness({ params, searchParams }: { params: P
           View the dashboard as this business
         </button>
       </form>
+      {/* Pay through The Plug (#167): off until a lawyer clears it; the site-wide switch is SPLIT_PAYMENTS=on. */}
+      <section className="mb-6 rounded-panel border border-navy/10 bg-white p-5 text-[14.5px] shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-heading text-[17px] font-bold text-navy">Payments through The Plug</p>
+            <p className="mt-1 text-navy/65">
+              {splitPaymentsOn() ? "Customers pay the agreed price by Paystack; the business's share goes to its account and The Plug's fee is kept back." : "Switched off for the whole site until the lawyer's sign-off (SPLIT_PAYMENTS). This switch takes effect once that's on."}
+              {b.payoutLabel ? ` Payout account: ${b.payoutLabel}${b.payoutTermsVersion ? `, terms ${b.payoutTermsVersion} accepted ${fmtDate(b.payoutTermsAt!)}` : ""}.` : b.splitEnabled ? " The business hasn't given a payout account yet." : ""}
+            </p>
+          </div>
+          <SplitSwitch id={b.id} initial={b.splitEnabled} canEdit={can(admin.role, "edit")} />
+        </div>
+      </section>
       {b.owner && (
         // The owner's onboarding (#154). Documents were emailed to the team: the site never stores them.
         <section className="mb-6 rounded-panel border border-navy/10 bg-white p-5 text-[14.5px] shadow-card">

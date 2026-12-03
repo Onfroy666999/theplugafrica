@@ -271,6 +271,17 @@ Staging and production share one database, so test memberships show in both admi
 
 **How it works:** `src/lib/paystack.ts` (API calls, signature check), `src/lib/fees.ts` and `src/lib/fee-server.ts` (fees), `src/lib/membership.ts` (webhook events, confirming checkout), `src/lib/membership-plan.ts` (price, benefits, who counts as a member). Deleting an account cancels its subscription with Paystack first.
 
+## Pay through The Plug: Paystack split payments (issue #167)
+
+**Off until Kenneth's lawyer confirms the Bank of Ghana position and approves the payment terms** (`src/lib/payout-terms.ts`, marked draft). When cleared:
+
+1. Add a runtime variable `SPLIT_PAYMENTS` = `on` to the Worker (staging first). Without it, nothing about payments changes anywhere.
+2. In the admin, open a business and switch **Payments through The Plug** on. Only businesses that agree to it.
+3. The business adds its payout account in Dashboard › Fees & payments. Paystack creates a **subaccount** for it (Paystack › Subaccounts shows them).
+4. Test on staging with Paystack's test card: record a deal, open the customer's deal link, pay. Paystack's transaction shows the split: The Plug's fee to the main account, the rest to the subaccount.
+
+The webhook needs no change (same URL). Turning `SPLIT_PAYMENTS` off again hides every pay button at once; payments already made are unaffected.
+
 ## The daily job: follow-ups and reminders (issue #163)
 
 Once a day at **08:00 (Accra)**, the **production** Worker sends the "Did you go ahead?" follow-ups, the deal reminders, and marks expired quotes. Nothing to set up: the schedule is in `wrangler.jsonc` (`triggers.crons`) and Workers Builds applies it on deploy. Check it in Workers › `theplugafrica` › Settings › **Trigger events** (a Cron trigger `0 8 * * *`); each run logs a line like `Daily jobs: {"firstFollowUps":2,...}` (counts only).
