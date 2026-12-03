@@ -4,6 +4,8 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-03
+
 ### Added
 - **Quotes** (#162): from a lead, a business sends a quote (what, details, price, valid 7, 14 or 30 days). The customer gets an email link to **accept or decline** on The Plug, no account needed. **Accepting records the deal automatically** (only the business pays The Plug's fee; the customer has already agreed the price). Declining, with an optional reason, tells the business. A new quote replaces an open one; quotes can be withdrawn and expire on their date.
 - **Follow-ups** (#163), by a daily job at 08:00 (Accra):
