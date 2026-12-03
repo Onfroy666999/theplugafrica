@@ -8,6 +8,7 @@ import { z } from "zod";
 import { endSession, requireAdmin, startSession } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { saveDetails, savePractical, savePriceList, type ExtrasResult } from "@/lib/listing-extras";
+import { deleteItem, saveItem, setItemStatus, type ItemResult } from "@/lib/sale-items-server";
 import { VIEW_AS_COOKIE } from "@/lib/business-owner";
 import { parseImages } from "@/lib/data";
 import { notifyBusinessVerified, notifyTeam } from "@/lib/notify";
@@ -509,5 +510,40 @@ export async function adminSavePractical(id: string, data: unknown): Promise<Ext
   if (!t) return { ok: false, error: "This business was deleted." };
   const r = await savePractical(t.b.id, data);
   if (r.ok) await extrasDone(t, "opening hours and practical info");
+  return r;
+}
+
+// ---- Items for sale (issue #183): the same editor as the business's ----
+
+async function itemsDone(t: { admin: { id: string; name: string }; b: { id: string; name: string; slug: string } }, what: string, itemId: string) {
+  await audit(t.admin, "business.update", `${what} for ${t.b.name}`, { type: "business", id: t.b.id });
+  revalidatePath(`/admin/businesses/${t.b.id}`);
+  revalidatePath(`/listing/${t.b.slug}`);
+  revalidatePath(`/listing/${t.b.slug}/item/${itemId}`);
+}
+
+export async function adminSaveItem(id: string, item: unknown): Promise<ItemResult> {
+  const t = await extrasTarget(id);
+  if (!t) return { ok: false, error: "This business was deleted." };
+  const isNew = !(item && typeof item === "object" && "id" in item && (item as { id?: unknown }).id);
+  const r = await saveItem(t.b.id, item);
+  if (r.ok) await itemsDone(t, isNew ? "Added an item for sale" : "Updated an item for sale", r.id);
+  return r;
+}
+
+export async function adminSetItemStatus(id: string, itemId: string, status: string): Promise<ItemResult> {
+  const t = await extrasTarget(id);
+  if (!t) return { ok: false, error: "This business was deleted." };
+  const r = await setItemStatus(t.b.id, itemId, status);
+  if (r.ok) await itemsDone(t, `Marked an item for sale as ${status}`, r.id);
+  return r;
+}
+
+export async function adminDeleteItem(id: string, itemId: string): Promise<ItemResult> {
+  await requireAdmin("delete");
+  const t = await extrasTarget(id);
+  if (!t) return { ok: false, error: "This business was deleted." };
+  const r = await deleteItem(t.b.id, itemId);
+  if (r.ok) await itemsDone(t, "Deleted an item for sale", r.id);
   return r;
 }

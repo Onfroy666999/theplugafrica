@@ -25,6 +25,7 @@ import { saveDetails, savePractical, savePriceList, type ExtrasResult } from "@/
 import { QUOTE_DAYS, customerEmailOf, sendQuoteEmail } from "@/lib/quotes";
 import { token as randomToken } from "@/lib/fee-server";
 import { makeRef } from "@/lib/validation";
+import { deleteItem, saveItem, setItemStatus, type ItemResult } from "@/lib/sale-items-server";
 
 // The business owner's side of getting listed (issue #154). Every action checks, on the server, that the signed-in
 // visitor owns the business; nothing here can touch another business.
@@ -453,5 +454,37 @@ export async function saveMyPractical(data: unknown): Promise<ExtrasResult> {
   if (!o) return GONE;
   const r = await savePractical(o.business.id, data);
   if (r.ok) await afterExtras(o.business.slug);
+  return r;
+}
+
+// ---- Items for sale (issue #183) ----
+
+async function afterItems(slug: string, id?: string) {
+  revalidatePath("/business/prices");
+  revalidatePath(`/listing/${slug}`);
+  if (id) revalidatePath(`/listing/${slug}/item/${id}`);
+}
+
+export async function saveMyItem(item: unknown): Promise<ItemResult> {
+  const o = await owner();
+  if (!o) return GONE;
+  const r = await saveItem(o.business.id, item);
+  if (r.ok) await afterItems(o.business.slug, r.id);
+  return r;
+}
+
+export async function setMyItemStatus(id: string, status: string): Promise<ItemResult> {
+  const o = await owner();
+  if (!o) return GONE;
+  const r = await setItemStatus(o.business.id, id, status);
+  if (r.ok) await afterItems(o.business.slug, r.id);
+  return r;
+}
+
+export async function deleteMyItem(id: string): Promise<ItemResult> {
+  const o = await owner();
+  if (!o) return GONE;
+  const r = await deleteItem(o.business.id, id);
+  if (r.ok) await afterItems(o.business.slug, r.id);
   return r;
 }

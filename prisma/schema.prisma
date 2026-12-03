@@ -122,6 +122,7 @@ model Business {
   fromPesewas         Int?
   fromUnit            String?
   priceItems          PriceItem[]
+  saleItems           SaleItem[]
   alertEmail          String?
   views               ListingViewDay[]
   payoutSubaccount    String?              @unique
@@ -603,4 +604,27 @@ model PriceItem {
   updatedAt    DateTime @updatedAt
 
   @@index([businessId, position])
+}
+
+/// Something a business sells, one by one (issue #183): cars first. `details` holds the answers to the kind's own
+/// questions (ITEM_KINDS in src/lib/sale-items.ts). status: shown | arriving | sold | hidden. Only shown and arriving
+/// items are public.
+model SaleItem {
+  id           String    @id @default(cuid())
+  businessId   String
+  business     Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  kind         String    @default("car")
+  title        String
+  pricePesewas Int
+  wasPesewas   Int?
+  details      String    @default("{}")
+  about        String    @default("")
+  images       String    @default("[]")
+  status       String    @default("shown")
+  arrivesOn    DateTime?
+  soldAt       DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([businessId, status])
 }

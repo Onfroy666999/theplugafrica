@@ -14,9 +14,17 @@ import type { Listing } from "@/lib/listings";
 import { DUR, EASE } from "@/lib/motion";
 import { fromLabel } from "@/lib/prices";
 import { useChosenPrice, type ChosenPrice } from "@/lib/price-choice";
+import { forSaleHeadline } from "@/lib/sale-items";
 
-/** The card's headline: "From GH₵ 300" from the price list (#175), else the business's own price line. */
-const headline = (l: Listing) => (l.from ? fromLabel(l.from.pesewas, l.from.unit) : l.price);
+/**
+ * The card's headline: "12 cars from GH₵ 148,000" for a dealer (#183), "From GH₵ 300" from the price list (#175), else
+ * the business's own price line.
+ */
+const headline = (l: Listing) =>
+  (l.forSale && forSaleHeadline(l.forSale.kind, l.forSale.count, l.forSale.fromPesewas)) || (l.from ? fromLabel(l.from.pesewas, l.from.unit) : l.price);
+
+/** An item's own page (#183) asks about that item: its price is the headline and requests start from it. */
+type Item = NonNullable<ChosenPrice>;
 
 /** The item chosen from the price list (#175), shown in the card so the visitor sees what they're asking about. */
 function ChosenBox({ c }: { c: NonNullable<ChosenPrice> }) {
@@ -32,21 +40,21 @@ function ChosenBox({ c }: { c: NonNullable<ChosenPrice> }) {
 }
 
 /** Contact card (desktop), contact bar (phones) and the disclaimer sheet. Contacting creates a reference code. */
-export function ContactPanel({ l }: { l: Listing }) {
-  if (l.mediated) return <MediatedPanel l={l} />;
-  return <DirectPanel l={l} />;
+export function ContactPanel({ l, item }: { l: Listing; item?: Item }) {
+  if (l.mediated) return <MediatedPanel l={l} title={item?.price} />;
+  return <DirectPanel l={l} item={item} />;
 }
 
 /**
  * A business reached only through the concierge (issue #132, lawyers): no contact details and no direct request. The
  * one action is a concierge request about this business; the concierge is alerted with its name and availability.
  */
-function MediatedPanel({ l }: { l: Listing }) {
+function MediatedPanel({ l, title }: { l: Listing; title?: string }) {
   const href = `/concierge?listing=${l.slug}`;
   return (
     <>
       <div className="rounded-panel border border-navy/12 bg-white p-6 shadow-card">
-        <p className="font-heading text-[20px] font-bold text-navy">{headline(l)}</p>
+        <p className="font-heading text-[20px] font-bold text-navy">{title ?? headline(l)}</p>
         <AvailabilityBadge value={l.availability} className="mt-2" />
         <LinkButton href={href} full size="lg" className="mt-5">
           <Shield className="h-5 w-5" /> Request through The Plug
@@ -59,7 +67,7 @@ function MediatedPanel({ l }: { l: Listing }) {
       {/* Phones: the request stays one tap away while reading */}
       <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-4 border-t border-navy/10 bg-white/95 px-5 py-3 backdrop-blur-md lg:hidden">
         <div className="min-w-0">
-          <p className="truncate font-heading text-[15px] font-bold text-navy">{headline(l)}</p>
+          <p className="truncate font-heading text-[15px] font-bold text-navy">{title ?? headline(l)}</p>
           <p className="truncate text-[12.5px] text-navy/65">{availabilityOf(l.availability).label}</p>
         </div>
         <LinkButton href={href} className="shrink-0">Request</LinkButton>
@@ -80,8 +88,9 @@ export function AvailabilityBadge({ value, className = "" }: { value?: string; c
   );
 }
 
-function DirectPanel({ l }: { l: Listing }) {
-  const chosen = useChosenPrice();
+function DirectPanel({ l, item }: { l: Listing; item?: Item }) {
+  const picked = useChosenPrice();
+  const chosen = item ?? picked;
   const [open, setOpen] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
   const [session, setSession] = useState(0); // fresh steps on each open, not on close (avoids a flash mid-exit)
@@ -93,9 +102,16 @@ function DirectPanel({ l }: { l: Listing }) {
   return (
     <>
       <div className="rounded-panel border border-navy/12 bg-white p-6 shadow-card">
-        <p className="font-heading text-[20px] font-bold text-navy">{headline(l)}</p>
-        <p className="mt-1 text-[14px] text-navy/60">{l.responds}</p>
-        {chosen && <ChosenBox c={chosen} />}
+        {/* On an item's page the price sits just above the card, so the card opens with the seller's reply time. */}
+        {item ? (
+          <p className="text-[15px] font-semibold text-navy">{l.responds}</p>
+        ) : (
+          <>
+            <p className="font-heading text-[20px] font-bold text-navy">{headline(l)}</p>
+            <p className="mt-1 text-[14px] text-navy/60">{l.responds}</p>
+          </>
+        )}
+        {chosen && !item && <ChosenBox c={chosen} />}
         {chosen ? (
           <>
             <Button full size="lg" className="mt-5" onClick={() => { setSession((n) => n + 1); setRequestOpen(true); }}>
@@ -126,7 +142,7 @@ function DirectPanel({ l }: { l: Listing }) {
       {/* Phones: contact stays one tap away while reading */}
       <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-4 border-t border-navy/10 bg-white/95 px-5 py-3 backdrop-blur-md lg:hidden">
         <div className="min-w-0">
-          <p className="truncate font-heading text-[15px] font-bold text-navy">{headline(l)}</p>
+          <p className="truncate font-heading text-[15px] font-bold text-navy">{item ? item.price : headline(l)}</p>
           <p className="truncate text-[12.5px] text-navy/65">{chosen ? chosen.name : l.responds}</p>
         </div>
         <div className="flex shrink-0 gap-2">

@@ -97,6 +97,6 @@ describe("who can edit", () => {
     expect(await db.priceItem.count({ where: { businessId } })).toBe(1);
     expect((await act("saveMyPriceList", [[item({})]], { ip: visitor(), at: "/business/prices" })).result).toMatchObject({ ok: false });
     expect((await page("/business/prices", owner)).status).toBe(200);
-    expect((await page(`/admin/businesses/${businessId}`, admin)).html).toContain("Prices &amp; details");
+    expect((await page(`/admin/businesses/${businessId}`, admin)).html).toContain("Prices, items &amp; details");
   });
 });
