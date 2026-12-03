@@ -461,3 +461,14 @@ export async function stopViewAs() {
   jar.delete(VIEW_AS_COOKIE);
   redirect(id ? `/admin/businesses/${id}` : "/admin/businesses");
 }
+
+/** The team's per-business switch for payments through The Plug (#167). Also needs SPLIT_PAYMENTS=on to take effect. */
+export async function setSplitPayments(id: string, on: boolean) {
+  const admin = await requireAdmin("edit");
+  const b = await db.business.findUnique({ where: { id: String(id) }, select: { id: true, name: true } });
+  if (!b) return { ok: false as const, error: "This business was deleted." };
+  await db.business.update({ where: { id: b.id }, data: { splitEnabled: Boolean(on) } });
+  await audit(admin, "business.update", `${on ? "Allowed" : "Stopped"} payments through The Plug for ${b.name}`, { type: "business", id: b.id });
+  revalidatePath(`/admin/businesses/${b.id}`);
+  return { ok: true as const };
+}

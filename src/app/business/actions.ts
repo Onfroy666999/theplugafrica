@@ -19,6 +19,7 @@ import { formatGhs } from "@/lib/membership-plan";
 import { disableSubscription, initializeSubscription, listingFeeReady, listingPlanCode, manageLink } from "@/lib/paystack";
 import { abs } from "@/lib/site";
 import { respondToReportedDeal } from "@/lib/follow-ups";
+import { setUpPayouts } from "@/lib/split-payments";
 import { QUOTE_DAYS, customerEmailOf, sendQuoteEmail } from "@/lib/quotes";
 import { token as randomToken } from "@/lib/fee-server";
 import { makeRef } from "@/lib/validation";
@@ -387,5 +388,15 @@ export async function answerReportedDeal(dealId: string, response: string, note 
   const b = o.business;
   const r = await respondToReportedDeal(String(dealId), b.id, response, String(note), { name: b.name, email: o.user.email, phone: b.phone });
   if (r.ok) revalidatePath("/business");
+  return r;
+}
+
+/** "Get paid through The Plug" (#167): the payout account goes to Paystack as a subaccount; only a label is kept. */
+export async function savePayoutAccount(fd: FormData): Promise<Result> {
+  const o = await owner();
+  if (!o) return GONE;
+  if ((await hit(`owner-payout:${o.business.id}`, 3600)) > 5) return { ok: false, error: "Too many tries in the last hour. Please try again later." };
+  const r = await setUpPayouts(o.business, o.user.email, { bank: String(fd.get("bank") ?? ""), account: String(fd.get("account") ?? ""), agree: fd.get("agree") === "on" });
+  if (r.ok) revalidatePath("/business/fees");
   return r;
 }

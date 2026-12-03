@@ -97,6 +97,13 @@ export default async function setup() {
       }
       if (url === `/plan/${PAYSTACK_TEST_PLAN}`) return json(200, { status: true, data: { plan_code: PAYSTACK_TEST_PLAN, amount: 12345, currency: "GHS", interval: "monthly" } });
       if (url === `/plan/${PAYSTACK_LISTING_PLAN}`) return json(200, { status: true, data: { plan_code: PAYSTACK_LISTING_PLAN, amount: 10000, currency: "GHS", interval: "monthly" } });
+      // Pay through The Plug (#167): the bank list and subaccounts. "0000000000" stands for an account Paystack refuses.
+      if (url.startsWith("/bank?"))
+        return json(200, { status: true, data: [{ name: "MTN Mobile Money", code: "MTN", type: "mobile_money", active: true }, { name: "GCB Bank", code: "040100", type: "ghipss", active: true }] });
+      if (url === "/subaccount" && req.method === "POST") {
+        if (parsed.account_number === "0000000000") return json(400, { status: false, message: "Account details are invalid" });
+        return json(200, { status: true, data: { subaccount_code: `ACCT_e2e_${calls.length}`, settlement_bank: parsed.settlement_bank } });
+      }
       if (url === "/subscription/disable") return json(200, { status: true, message: "Subscription disabled successfully" });
       if (/^\/subscription\/[^/]+\/manage\/link$/.test(url)) return json(200, { status: true, data: { link: "https://paystack.test/manage/e2e" } });
       return json(404, { status: false, message: "Not found" });
@@ -153,6 +160,7 @@ export default async function setup() {
         PAYSTACK_PLAN_CODE: PAYSTACK_TEST_PLAN,
         PAYSTACK_LISTING_PLAN_CODE: PAYSTACK_LISTING_PLAN,
         CRON_SECRET: CRON_TEST_SECRET,
+        SPLIT_PAYMENTS: "on",
         PAYSTACK_API_URL: `http://localhost:${PAYSTACK_PORT}`,
         GOOGLE_CLIENT_ID: GOOGLE_TEST_CLIENT,
         GOOGLE_CLIENT_SECRET: GOOGLE_TEST_SECRET,

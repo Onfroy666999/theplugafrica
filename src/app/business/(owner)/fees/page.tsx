@@ -9,6 +9,9 @@ import { canStartListingFee, confirmListingCheckout, describeListingFee, getList
 import { formatGhs } from "@/lib/membership-plan";
 import { listingFeeReady, listingPlanCode, planPrice, verifyTransaction } from "@/lib/paystack";
 import { ListingFeeButtons } from "./ListingFeeButtons";
+import { PayoutForm } from "./PayoutForm";
+import { payoutBanks } from "@/lib/paystack";
+import { splitPaymentsOn } from "@/lib/split-payments";
 import { dateFmt, PageTitle } from "../parts";
 
 type SP = Promise<{ reference?: string; trxref?: string }>;
@@ -29,6 +32,9 @@ export default async function Fees({ searchParams }: { searchParams: SP }) {
   const verified = b.status === "verified";
   const paid = listingFeePaid(sub);
   const ready = listingFeeReady();
+  // Pay through The Plug (#167): only once the site-wide switch and the team's switch for this business are on.
+  const split = splitPaymentsOn() && b.splitEnabled;
+  const banks = split && !b.payoutSubaccount && !viewer ? await payoutBanks() : [];
 
   return (
     <div className="space-y-5">
@@ -57,6 +63,26 @@ export default async function Fees({ searchParams }: { searchParams: SP }) {
         {verified && !ready && !paid && <p className="mt-3 text-[14px] text-navy/65">Paying online opens soon. We&apos;ll email you when it does.</p>}
         <p className="mt-4 text-[13.5px] text-navy/65">Card or mobile money through Paystack, renewed monthly. Cancel any time; your listing stays up until the paid month ends.</p>
       </AccountPanel>
+
+      {split && (
+        <AccountPanel title="Get paid through The Plug">
+          {b.payoutSubaccount ? (
+            <p className="text-[15px] text-navy/75">
+              Customers can pay you through The Plug from their deal summary. Paystack pays your share to <strong className="text-navy">{b.payoutLabel}</strong> and keeps The Plug&apos;s fee back, so
+              there&apos;s nothing separate to pay on those deals. To change the account, contact us.
+            </p>
+          ) : viewer ? (
+            <p className="text-[15px] text-navy/65">No payout account yet.</p>
+          ) : (
+            <>
+              <p className="mb-4 text-[15px] leading-relaxed text-navy/70">
+                Let customers pay you the agreed price through The Plug, by card or mobile money. Paystack pays your share straight to your account and keeps The Plug&apos;s fee back.
+              </p>
+              <PayoutForm banks={banks} />
+            </>
+          )}
+        </AccountPanel>
+      )}
 
       <AccountPanel title="Commission on deals">
         {due.length > 0 && (
