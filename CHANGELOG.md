@@ -4,6 +4,8 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-04
+
 ### Added
 - **Listing views** (#171) on the business dashboard: people who opened the listing in the last 30 days, and the change against the 30 days before. Each person counts once a day; bots, link previews, the owner and The Plug's team don't count. Counted by a small signal from the browser (only a salted hash of the visitor is used, as a counter key).
 - **Settings** for businesses (#171): availability (shown on the listing and to the concierge), where customer requests are emailed, and where The Plug's emails about quotes, deals to confirm and fees go. A business with no public email now gets requests at its owner's address instead of not at all.
