@@ -38,6 +38,12 @@ export async function Overview({ b, viewing }: { b: OwnedBusiness; viewing: bool
       ),
       link: { href: "/business/leads", label: "See leads" },
     });
+  if (o.toConfirm)
+    attention.push({
+      tone: "bg-gold",
+      text: <><strong>{o.toConfirm} deal{o.toConfirm === 1 ? "" : "s"} to confirm:</strong> a customer told us you agreed a price.</>,
+      link: { href: "/business/deals", label: "Confirm" },
+    });
   if (o.feesDue.count)
     attention.push({
       tone: "bg-ember",

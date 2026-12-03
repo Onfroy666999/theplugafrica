@@ -4,6 +4,17 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-03
+
+### Added
+- **Quotes** (#162): from a lead, a business sends a quote (what, details, price, valid 7, 14 or 30 days). The customer gets an email link to **accept or decline** on The Plug, no account needed. **Accepting records the deal automatically** (only the business pays The Plug's fee; the customer has already agreed the price). Declining, with an optional reason, tells the business. A new quote replaces an open one; quotes can be withdrawn and expire on their date.
+- **Follow-ups** (#163), by a daily job at 08:00 (Accra):
+  - **"Did you go ahead?"** to customers who contacted a business directly: 3 days after, and again at 10 days if there's no answer yet or they were still talking. Answering **yes with the price** records the deal; the business **confirms it (then its fee is due) or disputes it** (the team is told). The team can answer for a business without an account (Admin › Fees).
+  - The **deal reminder**: a few days after the thank-you email, if the customer hasn't confirmed or reported yet.
+  - Quotes past their date are marked expired.
+  - Each email is claimed in the database before it's sent, so it's never sent twice. Contacts older than 30 days aren't followed up.
+- Dashboard: leads show **Quote sent**, Deals & sales shows deals **to confirm**, and how each deal was recorded (by you, by The Plug, your quote accepted, told us by the customer).
+
 ## [0.23.0] - 2026-12-03
 
 ### Added

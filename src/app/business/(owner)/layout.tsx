@@ -17,12 +17,12 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
   const { business, viewer } = await requireOwner("/business");
   const live = business.status === "verified";
   const listed = live || business.status === "in_review";
-  const badges = listed ? await businessBadges(business.id) : { newLeads: 0, feesDue: 0 };
+  const badges = listed ? await businessBadges(business.id) : { newLeads: 0, feesDue: 0, toConfirm: 0 };
   const nav: AccountNavItem[] = listed
     ? [
         { href: "/business", label: "Overview" },
         { href: "/business/leads", label: "Leads & requests", badge: badges.newLeads ? `${badges.newLeads} new` : undefined },
-        { href: "/business/deals", label: "Deals & sales" },
+        { href: "/business/deals", label: "Deals & sales", badge: badges.toConfirm ? `${badges.toConfirm} to confirm` : undefined, tone: badges.toConfirm ? "alert" : undefined },
         { href: "/business/fees", label: "Fees & payments", badge: badges.feesDue ? `${badges.feesDue} due` : undefined, tone: badges.feesDue ? "alert" : undefined },
         { href: "/business/reviews", label: "Reviews", badge: business.reviewCount || undefined },
         { href: "/business/listing", label: "Your listing & photos" },

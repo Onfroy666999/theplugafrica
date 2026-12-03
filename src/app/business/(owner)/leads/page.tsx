@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { businessLeads } from "@/lib/business-dashboard";
 import { CONCIERGE_FEE_PERCENT } from "@/lib/fees";
 import { requireOwner } from "@/lib/business-owner";
+import { QUOTE_DAYS } from "@/lib/quotes";
 import { LeadsBoard } from "./LeadsBoard";
 import { PageTitle } from "../parts";
 
@@ -18,7 +19,8 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
         readOnly={Boolean(viewer)}
         percent={CONCIERGE_FEE_PERCENT}
         initial={typeof lead === "string" ? lead : undefined}
-        leads={leads.map((l) => ({ ...l, createdAt: l.createdAt.toISOString() }))}
+        quoteDays={[...QUOTE_DAYS]}
+        leads={leads.map((l) => ({ ...l, createdAt: l.createdAt.toISOString(), quote: l.quote && { ...l.quote, validUntil: l.quote.validUntil.toISOString() } }))}
       />
     </div>
   );

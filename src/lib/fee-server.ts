@@ -11,8 +11,8 @@ import { makeRef } from "./validation";
 // Concierge fees (issue #84): record a deal, email each side a pay link, take the payment through Paystack and mark
 // the fee paid. The Plug only ever receives its own fee; the deal is paid directly between customer and business.
 
-/** 32 random hex characters: the part of a pay link nobody can guess. */
-function token() {
+/** 32 random hex characters: the part of a pay, deal, quote or follow-up link nobody can guess. */
+export function token() {
   const b = new Uint8Array(16);
   crypto.getRandomValues(b);
   return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -42,6 +42,10 @@ export type DealInput = {
   /** The team member who recorded it, or null when the business recorded it from its dashboard (#156). */
   recordedById: string | null;
   recordedByBusiness?: boolean;
+  /** team | business | quote | customer (#162, #163). Defaults from recordedByBusiness. */
+  source?: "team" | "business" | "quote" | "customer";
+  /** A deal the customer reported waits for the business to confirm it (#163); every other deal is agreed. */
+  businessStatus?: "awaiting" | "confirmed";
 };
 
 /** Saves the deal and one fee per side charged. A rate of 0 charges nothing on that side. */
@@ -67,10 +71,24 @@ export async function createDeal(d: DealInput) {
       businessRate: d.businessRate,
       recordedById: d.recordedById,
       recordedByBusiness: d.recordedByBusiness ?? false,
+      source: d.source ?? (d.recordedByBusiness ? "business" : "team"),
+      businessStatus: d.businessStatus ?? "confirmed",
       fees: { create: fees.map((f) => ({ ...f, ref: makeRef("FEE"), token: token() })) },
     },
     include: { fees: true, request: { select: { ref: true } }, enquiry: { select: { ref: true } } },
   });
+}
+
+/**
+ * The business's fee on a deal it confirmed after the customer reported it (#163): added then, not when the customer
+ * said yes, so a business is never billed for a deal it didn't agree to. Returns the fee, or null if one exists.
+ */
+export async function addBusinessFee(dealId: string, to: Party) {
+  const d = await db.conciergeDeal.findUnique({ where: { id: dealId }, select: { valuePesewas: true, businessRate: true, fees: { where: { party: "business" }, select: { id: true } } } });
+  if (!d || d.fees.length) return null;
+  const amountPesewas = feeAmount(d.valuePesewas, d.businessRate);
+  if (amountPesewas <= 0) return null;
+  return db.conciergeFee.create({ data: { dealId, party: "business", ...to, amountPesewas, ref: makeRef("FEE"), token: token() } });
 }
 
 /** The reference the customer knows the deal by: their concierge request (CNC-) or their contact (PLG-). */

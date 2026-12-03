@@ -8,6 +8,7 @@ import { paystackKeySet } from "@/lib/paystack";
 import { can } from "@/lib/roles";
 import { Empty, PageHeader, Panel, StatCard, fmtDate } from "../ui";
 import { FeeControls } from "./FeeControls";
+import { ReportedDealControls } from "./ReportedDealControls";
 import { customerStatusLabel, dealKindLabel } from "@/lib/deals";
 
 type SP = Promise<{ show?: string }>;
@@ -88,9 +89,15 @@ export default async function Fees({ searchParams }: { searchParams: SP }) {
                   <span className={`rounded-full px-2.5 py-0.5 font-semibold ${d.customerStatus === "confirmed" ? "bg-ok-soft text-ok" : d.customerStatus === "disputed" ? "bg-ember-soft text-ember" : "bg-warn-soft text-warn"}`}>
                     {customerStatusLabel(d.customerStatus)}
                   </span>
+                  {d.businessStatus !== "confirmed" && (
+                    <span className={`rounded-full px-2.5 py-0.5 font-semibold ${d.businessStatus === "disputed" ? "bg-ember-soft text-ember" : "bg-warn-soft text-warn"}`}>
+                      {d.businessStatus === "disputed" ? `Business disputes it${d.businessNote ? `: ${d.businessNote}` : ""}` : "Reported by the customer: waiting for the business"}
+                    </span>
+                  )}
                   {d._count.issues > 0 && <Link href="/admin/issues" className="font-semibold text-ember underline-offset-4 hover:underline">{d._count.issues} {d._count.issues === 1 ? "issue" : "issues"}</Link>}
                   <span className="text-navy/60">{d.thanksSentAt ? `Summary emailed ${fmtDate(d.thanksSentAt)}` : d.customerEmail ? "Summary not emailed" : "No customer email"}</span>
                 </p>
+                {d.businessStatus === "awaiting" && canEdit && <ReportedDealControls id={d.id} />}
                 <ul className="mt-3 grid gap-3 md:grid-cols-2">
                   {d.fees.map((f) => {
                     const late = isOverdue(f, now);
