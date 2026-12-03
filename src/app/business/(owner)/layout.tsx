@@ -20,20 +20,21 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
   const badges = listed ? await businessBadges(business.id) : { newLeads: 0, feesDue: 0, toConfirm: 0 };
   const nav: AccountNavItem[] = listed
     ? [
-        { href: "/business", label: "Overview" },
+        { href: "/business", label: "Overview", group: "Business" },
         { href: "/business/leads", label: "Leads & requests", badge: badges.newLeads ? `${badges.newLeads} new` : undefined },
         { href: "/business/deals", label: "Deals & sales", badge: badges.toConfirm ? `${badges.toConfirm} to confirm` : undefined, tone: badges.toConfirm ? "alert" : undefined },
-        { href: "/business/fees", label: "Fees & payments", badge: badges.feesDue ? `${badges.feesDue} due` : undefined, tone: badges.feesDue ? "alert" : undefined },
         { href: "/business/reviews", label: "Reviews", badge: business.reviewCount || undefined },
-        { href: "/business/listing", label: "Your listing & photos" },
+        { href: "/business/fees", group: "Money", label: "Fees & payments", badge: badges.feesDue ? `${badges.feesDue} due` : undefined, tone: badges.feesDue ? "alert" : undefined },
+        { href: "/business/listing", label: "Your listing & photos", group: "Your listing" },
         { href: "/business/checks", label: "Agreement & checks" },
+        { href: "/business/settings", label: "Settings" },
       ]
     : [
         { href: "/business", label: "Getting listed" },
         { href: "/business/listing", label: "Your listing & photos" },
         { href: "/business/checks", label: "Agreement & checks" },
       ];
-  if (!viewer) nav.push({ href: "/account", label: "Your personal account" });
+  if (!viewer) nav.push({ href: "/account", label: "Your personal account", group: listed ? "You" : undefined });
 
   return (
     <div className="min-h-screen bg-cream text-navy">

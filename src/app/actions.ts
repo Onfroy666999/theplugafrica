@@ -6,6 +6,7 @@ import { limitForm, screenForm, visitorId } from "@/lib/protect";
 import { publicWhere } from "@/lib/data";
 import { isMember } from "@/lib/membership";
 import { getUser } from "@/lib/users";
+import { requestEmailOf } from "@/lib/business-emails";
 import { BusinessRequestSchema, ConciergeSchema, ContactSchema, ReviewSchema, WaitlistSchema, makeRef, parseDetails } from "@/lib/validation";
 
 // Public form handlers. Each one saves to the admin inboxes and returns a reference code.
@@ -79,7 +80,7 @@ export async function submitConcierge(fd: FormData): Promise<FormResult> {
 export async function sendBusinessRequest(slug: string, fd: FormData): Promise<FormResult> {
   const blocked = await screen(fd, "PLG");
   if (blocked) return blocked;
-  const b = await db.business.findFirst({ where: { slug, ...publicWhere() }, select: { id: true, name: true, email: true, mediated: true } });
+  const b = await db.business.findFirst({ where: { slug, ...publicWhere() }, select: { id: true, name: true, email: true, mediated: true, requestEmail: true, owner: { select: { email: true } } } });
   if (!b) return { ok: false, error: "This business is no longer listed." };
   if (b.mediated) return { ok: false, error: "This business is reached through a Plug concierge. Send a concierge request from its page instead." };
   const parsed = BusinessRequestSchema.safeParse(Object.fromEntries(fd));
@@ -94,7 +95,7 @@ export async function sendBusinessRequest(slug: string, fd: FormData): Promise<F
   await db.enquiry.create({
     data: { ref, businessId: b.id, userId: user?.id, kind: "request", name: d.name, phone: d.phone, email: d.email, city: d.city, message: d.message, ...where.data },
   });
-  notifyBusinessRequest({ ref, name: d.name, phone: d.phone, email: d.email, message: d.message, city: d.city, business: { name: b.name, email: b.email }, ...where.data });
+  notifyBusinessRequest({ ref, name: d.name, phone: d.phone, email: d.email, message: d.message, city: d.city, business: { name: b.name, email: requestEmailOf(b) }, ...where.data });
   return { ok: true, ref };
 }
 

@@ -20,6 +20,7 @@ import { disableSubscription, initializeSubscription, listingFeeReady, listingPl
 import { abs } from "@/lib/site";
 import { respondToReportedDeal } from "@/lib/follow-ups";
 import { setUpPayouts } from "@/lib/split-payments";
+import { AVAILABILITY } from "@/lib/availability";
 import { QUOTE_DAYS, customerEmailOf, sendQuoteEmail } from "@/lib/quotes";
 import { token as randomToken } from "@/lib/fee-server";
 import { makeRef } from "@/lib/validation";
@@ -399,4 +400,26 @@ export async function savePayoutAccount(fd: FormData): Promise<Result> {
   const r = await setUpPayouts(o.business, o.user.email, { bank: String(fd.get("bank") ?? ""), account: String(fd.get("account") ?? ""), agree: fd.get("agree") === "on" });
   if (r.ok) revalidatePath("/business/fees");
   return r;
+}
+
+// ---- Settings (issue #171) ----
+
+const optionalEmail = z.string().trim().toLowerCase().max(160).optional().transform((v) => v || null).pipe(z.email("Check the email address.").nullable());
+const SettingsSchema = z.object({
+  availability: z.enum(AVAILABILITY.map((a) => a.value) as [string, ...string[]], { message: "Choose your availability." }),
+  requestEmail: optionalEmail,
+  alertEmail: optionalEmail,
+});
+
+/** The business's settings: availability (shown on the listing) and where The Plug's emails go. */
+export async function saveBusinessSettings(fd: FormData): Promise<Result> {
+  const o = await owner();
+  if (!o) return GONE;
+  const parsed = SettingsSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message, field: String(parsed.error.issues[0].path[0]) };
+  const d = parsed.data;
+  await db.business.update({ where: { id: o.business.id }, data: { availability: d.availability, requestEmail: d.requestEmail, alertEmail: d.alertEmail } });
+  revalidatePath("/business/settings");
+  revalidatePath(`/listing/${o.business.slug}`);
+  return { ok: true };
 }

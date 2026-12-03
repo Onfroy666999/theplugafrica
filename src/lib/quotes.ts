@@ -6,6 +6,7 @@ import { businessRate } from "./fees";
 import { formatGhs } from "./membership-plan";
 import { notifyTeam } from "./notify";
 import { SITE_URL } from "./site";
+import { alertEmailOf } from "./business-emails";
 
 // Quotes on The Plug (issue #162, automatic deal recording A): a business sends a quote to someone who contacted it
 // through The Plug; the customer accepts or declines it from an emailed link (no account needed: the token is the
@@ -55,7 +56,7 @@ const loadQuote = (token: string) =>
   db.quote.findUnique({
     where: { token },
     include: {
-      business: { select: { id: true, name: true, phone: true, email: true, owner: { select: { email: true } } } },
+      business: { select: { id: true, name: true, phone: true, email: true, alertEmail: true, owner: { select: { email: true } } } },
       enquiry: { select: { id: true, ref: true, name: true, email: true, phone: true, user: { select: { name: true, email: true, phone: true } } } },
     },
   });
@@ -109,7 +110,7 @@ export async function acceptQuote(token: string): Promise<QuoteAnswer> {
     const full = await feeForEmail(fee.id);
     if (full) await sendFeeEmail(full);
   }
-  const owner = q.business.owner?.email;
+  const owner = alertEmailOf(q.business);
   if (owner)
     await sendEmail({
       to: owner,
@@ -134,7 +135,7 @@ export async function declineQuote(token: string, reason: string): Promise<Quote
   const note = reason.trim().slice(0, 500) || null;
   const claimed = await db.quote.updateMany({ where: { id: q.id, status: "sent" }, data: { status: "declined", declineReason: note, respondedAt: new Date() } });
   if (!claimed.count) return { ok: false, error: "You've already answered this quote." };
-  const owner = q.business.owner?.email;
+  const owner = alertEmailOf(q.business);
   if (owner)
     await sendEmail({
       to: owner,

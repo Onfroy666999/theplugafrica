@@ -7,6 +7,7 @@ import { formatGhs } from "./membership-plan";
 import { notifyTeam } from "./notify";
 import { expireQuotes } from "./quotes";
 import { SITE_URL } from "./site";
+import { alertEmailOf } from "./business-emails";
 
 // Follow-ups (issue #163, automatic deal recording B), run once a day by the scheduled job:
 //  - "Did you go ahead?" to customers who contacted a business directly: 3 days after, then 10 days after if there's
@@ -135,7 +136,7 @@ export async function answerFollowUp(t: string, answer: string, deal: { descript
     select: {
       id: true, ref: true, name: true, email: true, phone: true, followUpAnswer: true,
       user: { select: { name: true, email: true, phone: true } },
-      business: { select: { id: true, name: true, owner: { select: { email: true } } } },
+      business: { select: { id: true, name: true, alertEmail: true, owner: { select: { email: true } } } },
       _count: { select: { deals: true } },
     },
   });
@@ -174,9 +175,10 @@ export async function answerFollowUp(t: string, answer: string, deal: { descript
   });
   await db.conciergeDeal.update({ where: { id: created.id }, data: { customerStatus: "confirmed", customerRespondedAt: new Date() } });
 
-  if (b.owner?.email)
+  const alertTo = alertEmailOf(b);
+  if (alertTo)
     await sendEmail({
-      to: b.owner.email,
+      to: alertTo,
       subject: `Please confirm a deal: ${description} (${e.ref})`,
       ...layout({
         heading: "A customer told us you agreed a deal",
