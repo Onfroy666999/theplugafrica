@@ -39,7 +39,7 @@ export function PracticalInfo({ l }: { l: Listing }) {
         <div>
           <h2 className="font-heading text-[22px] font-bold text-navy">Opening hours</h2>
           {now && <p className={`mt-2 text-[14px] font-semibold ${now.open ? "text-ok" : "text-navy/60"}`}>{now.text}</p>}
-          <dl className="mt-4 grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 text-[15px]">
+          <dl className="mt-4 grid grid-cols-[max-content_max-content] gap-x-8 gap-y-2 text-[15px]">
             {rows.map(([d, t]) => (
               <div key={d} className="contents">
                 <dt className="text-navy/65">{d}</dt>
@@ -50,7 +50,7 @@ export function PracticalInfo({ l }: { l: Listing }) {
         </div>
       )}
       {good.length > 0 && (
-        <div>
+        <div className={rows.length > 0 ? "border-t border-navy/10 pt-10 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-10" : ""}>
           <h2 className="font-heading text-[22px] font-bold text-navy">Good to know</h2>
           <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15px]">
             {good.map(([k, v]) => (
