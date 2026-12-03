@@ -1,11 +1,11 @@
 import "server-only";
-import type { Business, Credential, Service } from "@prisma/client";
+import type { Business, Credential, PriceItem, Service } from "@prisma/client";
 import { db } from "./db";
 import type { CatKey } from "./directory";
 import type { Listing } from "./listings";
 import { PUBLIC_STATUSES } from "./status";
 
-type Row = Business & { credentials: Credential[]; services?: Service[] };
+type Row = Business & { credentials: Credential[]; services?: Service[]; priceItems?: PriceItem[] };
 
 export function parseImages(json: string): string[] {
   try {
@@ -46,6 +46,13 @@ export function toListing(b: Row): Listing {
       .map((sv) => ({ slug: sv.slug, name: sv.name })),
     mediated: b.mediated,
     availability: b.availability,
+    from: b.fromPesewas ? { pesewas: b.fromPesewas, unit: b.fromUnit ?? "from" } : null,
+    details: b.details,
+    hours: b.hours,
+    payments: b.payments,
+    areasServed: b.areasServed,
+    sinceYear: b.sinceYear,
+    prices: b.priceItems?.map((i) => ({ id: i.id, group: i.group, name: i.name, note: i.note, duration: i.duration, unit: i.unit, pricePesewas: i.pricePesewas, popular: i.popular })),
   };
 }
 
@@ -72,7 +79,7 @@ export async function currentSlugFor(oldSlug: string): Promise<string | null> {
 }
 
 export async function getPublicListing(slug: string): Promise<Listing | null> {
-  const row = await db.business.findFirst({ where: { slug, ...publicWhere() }, include: { credentials: true, services: true } });
+  const row = await db.business.findFirst({ where: { slug, ...publicWhere() }, include: { credentials: true, services: true, priceItems: { orderBy: { position: "asc" } } } });
   return row ? toListing(row) : null;
 }
 

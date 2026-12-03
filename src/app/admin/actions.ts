@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { endSession, requireAdmin, startSession } from "@/lib/auth";
 import { audit } from "@/lib/audit";
+import { saveDetails, savePractical, savePriceList, type ExtrasResult } from "@/lib/listing-extras";
 import { VIEW_AS_COOKIE } from "@/lib/business-owner";
 import { parseImages } from "@/lib/data";
 import { notifyBusinessVerified, notifyTeam } from "@/lib/notify";
@@ -471,4 +472,42 @@ export async function setSplitPayments(id: string, on: boolean) {
   await audit(admin, "business.update", `${on ? "Allowed" : "Stopped"} payments through The Plug for ${b.name}`, { type: "business", id: b.id });
   revalidatePath(`/admin/businesses/${b.id}`);
   return { ok: true as const };
+}
+
+// ---- Prices, details and practical info for a business (issue #175): the same editors as the owner's dashboard ----
+
+async function extrasTarget(id: string) {
+  const admin = await requireAdmin("edit");
+  const b = await db.business.findUnique({ where: { id: String(id) }, select: { id: true, name: true, slug: true, category: true } });
+  return b ? { admin, b } : null;
+}
+
+async function extrasDone(t: { admin: { id: string; name: string }; b: { id: string; name: string; slug: string } }, what: string) {
+  await audit(t.admin, "business.update", `Updated the ${what} of ${t.b.name}`, { type: "business", id: t.b.id });
+  revalidatePath(`/admin/businesses/${t.b.id}`);
+  revalidatePath(`/listing/${t.b.slug}`);
+}
+
+export async function adminSavePriceList(id: string, items: unknown): Promise<ExtrasResult> {
+  const t = await extrasTarget(id);
+  if (!t) return { ok: false, error: "This business was deleted." };
+  const r = await savePriceList(t.b.id, items);
+  if (r.ok) await extrasDone(t, "price list");
+  return r;
+}
+
+export async function adminSaveDetails(id: string, answers: unknown): Promise<ExtrasResult> {
+  const t = await extrasTarget(id);
+  if (!t) return { ok: false, error: "This business was deleted." };
+  const r = await saveDetails(t.b.id, t.b.category, answers);
+  if (r.ok) await extrasDone(t, "details");
+  return r;
+}
+
+export async function adminSavePractical(id: string, data: unknown): Promise<ExtrasResult> {
+  const t = await extrasTarget(id);
+  if (!t) return { ok: false, error: "This business was deleted." };
+  const r = await savePractical(t.b.id, data);
+  if (r.ok) await extrasDone(t, "opening hours and practical info");
+  return r;
 }

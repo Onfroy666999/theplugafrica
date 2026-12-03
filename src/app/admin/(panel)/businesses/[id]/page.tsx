@@ -5,7 +5,9 @@ import { parseImages } from "@/lib/data";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { describeListingFee } from "@/lib/listing-fee";
-import { viewAsBusiness } from "@/app/admin/actions";
+import { adminSaveDetails, adminSavePractical, adminSavePriceList, viewAsBusiness } from "@/app/admin/actions";
+import { ListingExtras } from "@/components/business/ListingExtras";
+import { loadExtras } from "@/lib/listing-extras";
 import { splitPaymentsOn } from "@/lib/split-payments";
 import { can } from "@/lib/roles";
 import { SplitSwitch } from "./SplitSwitch";
@@ -102,6 +104,16 @@ export default async function EditBusiness({ params, searchParams }: { params: P
           availability: b.availability,
         }}
       />
+      {/* Prices & details (#175): the same editors the business has on its dashboard. */}
+      <section className="mt-10">
+        <h2 className="font-heading text-[22px] font-bold text-navy">Prices &amp; details</h2>
+        <p className="mt-1 mb-5 text-[14px] text-navy/65">The price list, the category&apos;s questions, opening hours and payment. The business can edit these too.</p>
+        <ListingExtras
+          data={await loadExtras(b.id)}
+          readOnly={!can(admin.role, "edit")}
+          save={{ prices: adminSavePriceList.bind(null, b.id), details: adminSaveDetails.bind(null, b.id), practical: adminSavePractical.bind(null, b.id) }}
+        />
+      </section>
     </>
   );
 }
