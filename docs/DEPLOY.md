@@ -248,6 +248,9 @@ Copy the **plan code** (`PLN_…`). The site reads the price from the plan, so c
 |---|---|---|
 | `PAYSTACK_SECRET_KEY` | the **test** secret key (`sk_test_…`) | the test key while checking, the **live** key (`sk_live_…`) at launch |
 | `PAYSTACK_PLAN_CODE` | the test plan's code | the matching plan's code (test or live) |
+| `PAYSTACK_LISTING_PLAN_CODE` | the test **listing fee** plan's code | the matching listing plan's code (test or live) |
+
+**The business listing fee (#156)** is a second plan: Paystack › Products › **Plans** › Create plan, name `Business listing`, interval **Monthly**, currency **GHS**, amount **100** (or whatever Kenneth sets: the site reads the price from the plan, nothing is hard-coded). Businesses pay it from Dashboard › Fees & payments once they're Verified. Without `PAYSTACK_LISTING_PLAN_CODE` the dashboard says paying online "opens soon". The same webhook URL handles both plans.
 
 **5. Cloudflare Access must let Paystack through.** While the site is behind Access (Part G), Paystack can't sign in, so its webhook would be blocked. In Zero Trust › Access controls › Applications, add a self-hosted application named `Paystack webhook` with:
 - hostnames `theplugafrica.org` and `staging.theplugafrica.org`, path `api/paystack/webhook`

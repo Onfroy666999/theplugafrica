@@ -11,6 +11,8 @@ export const PAYSTACK_PORT = 4598;
 /** Test-only values for the stand-in Paystack (issue #83). Real keys never appear in the repo. */
 export const PAYSTACK_TEST_KEY = "sk_test_e2e_only";
 export const PAYSTACK_TEST_PLAN = "PLN_e2e";
+/** The business listing fee's plan (#156): GHS 100 a month. */
+export const PAYSTACK_LISTING_PLAN = "PLN_listing_e2e";
 export const GOOGLE_PORT = 4597;
 /** Test-only values for the stand-in Google (issue #136). */
 export const GOOGLE_TEST_CLIENT = "e2e-google-client";
@@ -92,6 +94,7 @@ export default async function setup() {
         });
       }
       if (url === `/plan/${PAYSTACK_TEST_PLAN}`) return json(200, { status: true, data: { plan_code: PAYSTACK_TEST_PLAN, amount: 12345, currency: "GHS", interval: "monthly" } });
+      if (url === `/plan/${PAYSTACK_LISTING_PLAN}`) return json(200, { status: true, data: { plan_code: PAYSTACK_LISTING_PLAN, amount: 10000, currency: "GHS", interval: "monthly" } });
       if (url === "/subscription/disable") return json(200, { status: true, message: "Subscription disabled successfully" });
       if (/^\/subscription\/[^/]+\/manage\/link$/.test(url)) return json(200, { status: true, data: { link: "https://paystack.test/manage/e2e" } });
       return json(404, { status: false, message: "Not found" });
@@ -146,6 +149,7 @@ export default async function setup() {
         TURNSTILE_SECRET_KEY: "",
         PAYSTACK_SECRET_KEY: PAYSTACK_TEST_KEY,
         PAYSTACK_PLAN_CODE: PAYSTACK_TEST_PLAN,
+        PAYSTACK_LISTING_PLAN_CODE: PAYSTACK_LISTING_PLAN,
         PAYSTACK_API_URL: `http://localhost:${PAYSTACK_PORT}`,
         GOOGLE_CLIENT_ID: GOOGLE_TEST_CLIENT,
         GOOGLE_CLIENT_SECRET: GOOGLE_TEST_SECRET,

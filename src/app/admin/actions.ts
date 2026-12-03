@@ -2,10 +2,12 @@
 
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { endSession, requireAdmin, startSession } from "@/lib/auth";
 import { audit } from "@/lib/audit";
+import { VIEW_AS_COOKIE } from "@/lib/business-owner";
 import { parseImages } from "@/lib/data";
 import { notifyBusinessVerified, notifyTeam } from "@/lib/notify";
 import { db } from "@/lib/db";
@@ -437,4 +439,25 @@ export async function deleteUnusedPhotos(): Promise<{ ok: true; removed: number 
   const removed = await deleteFromStorage(unused);
   await audit(admin, "photos.upload", `Deleted ${unused.length} unused uploaded ${unused.length === 1 ? "photo" : "photos"}`);
   return { ok: true, removed };
+}
+
+/**
+ * "View as this business" (#156): opens the business's dashboard exactly as its owner sees it, read-only, for any
+ * team member. Logged in the activity log. The cookie lasts two hours and only applies under /business.
+ */
+export async function viewAsBusiness(id: string) {
+  const admin = await requireAdmin();
+  const b = await db.business.findUnique({ where: { id: String(id) }, select: { id: true, name: true } });
+  if (!b) redirect("/admin/businesses");
+  (await cookies()).set(VIEW_AS_COOKIE, b.id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 2 * 3600 });
+  await audit(admin, "business.view_as", `Viewed ${b.name}'s dashboard as the business`, { type: "business", id: b.id });
+  redirect("/business");
+}
+
+/** Leaves "view as" and goes back to the business in the admin. */
+export async function stopViewAs() {
+  const jar = await cookies();
+  const id = jar.get(VIEW_AS_COOKIE)?.value;
+  jar.delete(VIEW_AS_COOKIE);
+  redirect(id ? `/admin/businesses/${id}` : "/admin/businesses");
 }

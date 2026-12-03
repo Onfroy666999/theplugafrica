@@ -39,7 +39,9 @@ export type DealInput = {
   businessRate: number;
   customer: Party | null; // null = don't charge the customer
   business: Party | null; // null = don't charge the business
-  recordedById: string;
+  /** The team member who recorded it, or null when the business recorded it from its dashboard (#156). */
+  recordedById: string | null;
+  recordedByBusiness?: boolean;
 };
 
 /** Saves the deal and one fee per side charged. A rate of 0 charges nothing on that side. */
@@ -64,6 +66,7 @@ export async function createDeal(d: DealInput) {
       customerRate: d.customerRate,
       businessRate: d.businessRate,
       recordedById: d.recordedById,
+      recordedByBusiness: d.recordedByBusiness ?? false,
       fees: { create: fees.map((f) => ({ ...f, ref: makeRef("FEE"), token: token() })) },
     },
     include: { fees: true, request: { select: { ref: true } }, enquiry: { select: { ref: true } } },

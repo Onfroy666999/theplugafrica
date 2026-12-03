@@ -4,33 +4,21 @@ import { LinkButton } from "@/components/ui/Button";
 import { DOCUMENTS_EMAIL } from "@/lib/agreement";
 import { businessRef, onboarding, requireOwner } from "@/lib/business-owner";
 import { DocumentsSentButton } from "./OwnerForms";
+import { Overview } from "./Overview";
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Accra" });
 
 /**
- * Getting listed (issue #154, mockup I): four steps, then verification. Once Verified this becomes the overview; the
- * full dashboard (leads, deals, fees: mockup G) comes next.
+ * Getting listed (issue #154, mockup I): four steps, then verification. Once the listing is on the site this is the
+ * dashboard's overview (#156, mockup G).
  */
 export default async function BusinessHome() {
-  const { business: b } = await requireOwner("/business");
+  const { business: b, viewer } = await requireOwner("/business");
   const s = onboarding(b);
   const ref = businessRef(b);
 
-  if (s.steps.verified)
-    return (
-      <div className="space-y-5">
-        <h1 className="font-heading text-[30px] font-extrabold tracking-[-0.02em]">{b.name} is Verified</h1>
-        <AccountPanel>
-          <p className="text-[15.5px] leading-relaxed text-navy/70">
-            Your listing is live and shows as Verified. Your full dashboard, with leads, deals, sales and fees, is coming soon. Until then, record deals by replying to the summary emails we send, or tell us at {DOCUMENTS_EMAIL}.
-          </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <LinkButton href={`/listing/${b.slug}`}>View your listing</LinkButton>
-            <LinkButton href="/business/listing" variant="secondary">Edit your listing</LinkButton>
-          </div>
-        </AccountPanel>
-      </div>
-    );
+  // On the site (In review or Verified): the dashboard. Before that: the steps to get listed.
+  if (["in_review", "verified"].includes(b.status)) return <Overview b={b} viewing={Boolean(viewer)} />;
 
   const Step = ({ n, done, title, children }: { n: number; done: boolean; title: string; children: React.ReactNode }) => (
     <li className="flex gap-4 border-b border-line py-5 last:border-0">
@@ -64,7 +52,7 @@ export default async function BusinessHome() {
             ) : (
               <>
                 Email them to <a href={`mailto:${DOCUMENTS_EMAIL}?subject=${encodeURIComponent(`Documents for ${b.name} (${ref})`)}`} className="font-semibold text-navy underline-offset-4 hover:underline">{DOCUMENTS_EMAIL}</a> with your reference {ref}. The list is under <Link href="/business/checks" className="font-semibold text-navy underline-offset-4 hover:underline">Agreement &amp; checks</Link>. The website doesn&apos;t keep copies.
-                <DocumentsSentButton />
+                {!viewer && <DocumentsSentButton />}
               </>
             )}
           </Step>

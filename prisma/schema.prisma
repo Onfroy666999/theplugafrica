@@ -65,8 +65,8 @@ model AuditLog {
 }
 
 model Business {
-  id                  String          @id @default(cuid())
-  slug                String          @unique
+  id                  String               @id @default(cuid())
+  slug                String               @unique
   name                String
   category            String // CatKey from src/lib/directory.ts
   kind                String // e.g. "Furnished apartment"
@@ -74,23 +74,23 @@ model Business {
   area                String
   blurb               String
   about               String
-  price               String          @default("Price on request")
-  responds            String          @default("Usually replies within a day")
-  languages           String          @default("English") // comma-separated
-  images              String          @default("[]") // JSON array of image paths
+  price               String               @default("Price on request")
+  responds            String               @default("Usually replies within a day")
+  languages           String               @default("English") // comma-separated
+  images              String               @default("[]") // JSON array of image paths
   // Contact details are only shown after the disclaimer, with a reference code
   phone               String?
   whatsapp            String?
   email               String?
-  status              String          @default("draft") // draft | in_review | verified | hidden
+  status              String               @default("draft") // draft | in_review | verified | hidden
   /// Contact through the concierge only (issue #132): the site never shows the contact details and offers no direct
   /// contact; visitors send a concierge request about the business instead. On for lawyers.
-  mediated            Boolean         @default(false)
+  mediated            Boolean              @default(false)
   /// available | limited | unavailable (src/lib/availability.ts)
-  availability        String          @default("available")
+  availability        String               @default("available")
   /// The business owner's login (issue #154): a visitor account. One owner per business for now.
-  ownerId             String?         @unique
-  owner               User?           @relation("BusinessOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  ownerId             String?              @unique
+  owner               User?                @relation("BusinessOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   /// The owner said they emailed their documents to the team (#154). The site never stores the documents.
   documentsSentAt     DateTime?
   /// The signed business agreement (#154): who typed their name, when, from where, and exactly which text.
@@ -104,11 +104,12 @@ model Business {
   submittedAt         DateTime?
   verifiedEmailedAt   DateTime?
   waitlist            WaitlistEntry[]
-  isExample           Boolean         @default(false) // design placeholder, not a real business
+  listingFee          ListingSubscription?
+  isExample           Boolean              @default(false) // design placeholder, not a real business
   rating              Float?
-  reviewCount         Int             @default(0)
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
+  reviewCount         Int                  @default(0)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
   credentials       Credential[]
   enquiries         Enquiry[]
@@ -172,6 +173,8 @@ model Enquiry {
   timeOfDay     String?
   status        String    @default("new") // new | contacted | converted | closed
   notes         String?
+  /// The business's own view of the lead (#156): new | replied | closed. A recorded deal shows as "Deal done".
+  businessState String    @default("new")
   // A salted hash of the visitor (never their IP): asking again for the same business within a day returns the same
   // reference instead of a new one, so review codes can't be minted in bulk (issue #94).
   visitorHash   String?
@@ -409,6 +412,8 @@ model ConciergeDeal {
   businessRate        Int
   recordedById        String?
   recordedBy          Admin?            @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  /// Recorded by the business from its dashboard (#156) rather than by The Plug's team.
+  recordedByBusiness  Boolean           @default(false)
   createdAt           DateTime          @default(now())
   fees                ConciergeFee[]
 
@@ -476,4 +481,25 @@ model SiteImage {
   alt       String   @default("")
   caption   String   @default("")
   updatedAt DateTime @updatedAt
+}
+
+/// The monthly listing fee (#156): a Paystack subscription on the listing plan (PAYSTACK_LISTING_PLAN_CODE), paid by the
+/// business owner once the business is Verified. Paystack is the source of truth; its webhook events update the row.
+model ListingSubscription {
+  id               String    @id @default(cuid())
+  businessId       String    @unique
+  business         Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  status           String    @default("pending") // pending | active | non_renewing | past_due | cancelled
+  planCode         String?
+  subscriptionCode String?   @unique
+  emailToken       String?
+  customerCode     String?
+  currentPeriodEnd DateTime?
+  startedAt        DateTime?
+  cancelledAt      DateTime?
+  lastEvent        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([status])
 }
