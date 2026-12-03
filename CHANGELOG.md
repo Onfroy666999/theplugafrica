@@ -7,6 +7,14 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 ## [0.27.0] - 2026-12-04
 
 ### Added
+- **Search filters** (#178), from the approved mockups (canvas boards M and P), on Explore and service pages:
+  - **Who's selling**: "Verified by The Plug" (registration, ID and address checked) or Everyone, each with its count. Replaces the "Verified only" switch.
+  - **Price**: the range in large type, a chart of how prices spread under a two-handle slider, and round quick ranges with counts, built from the prices businesses list.
+  - The **category's own questions** marked as filters (e.g. rentals: type, bedrooms 1+ to 4+, furnished, shortest stay; cleaning: notice, insured, staff checks), each option with how many it would show. Options with no matches are hidden.
+  - Filters in use as removable chips with **Clear all**; sort by **lowest or highest price**.
+  - Desktop: a sticky filter sidebar. Phones: a **Filters** button opening a full-screen Refine page with a live "Show N results" button.
+
+### Added
 - **Price lists, details and practical info on listings** (#175), from the approved mockups (canvas boards K, L, O):
   - Businesses (Dashboard › Your listing › **Prices & details**) and the team (the business's admin page) edit: a **price list** in sections, each price fixed, "from", per hour, day or month, or "on request", with duration, a short note and one "Most asked for" per section; the **category's own questions** (cleaning: team, notice, supplies, insurance, staff checks; rentals: type, bedrooms, furnished, shortest stay; and so on); **opening hours**, payment methods, areas served and the year they started.
   - The listing shows the key facts under the photos, the price list in tabs with **Choose** (the contact card then shows the chosen item and "Request this", and the request starts from it), and opening hours with **Open now**, payment and areas.
