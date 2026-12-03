@@ -12,6 +12,24 @@ import { Sheet, SheetTitle } from "@/components/ui/Sheet";
 import { availabilityOf } from "@/lib/availability";
 import type { Listing } from "@/lib/listings";
 import { DUR, EASE } from "@/lib/motion";
+import { fromLabel } from "@/lib/prices";
+import { useChosenPrice, type ChosenPrice } from "@/lib/price-choice";
+
+/** The card's headline: "From GH₵ 300" from the price list (#175), else the business's own price line. */
+const headline = (l: Listing) => (l.from ? fromLabel(l.from.pesewas, l.from.unit) : l.price);
+
+/** The item chosen from the price list (#175), shown in the card so the visitor sees what they're asking about. */
+function ChosenBox({ c }: { c: NonNullable<ChosenPrice> }) {
+  return (
+    <div className="mt-4 flex items-start justify-between gap-3 rounded-field bg-cream px-4 py-3 text-[14px]">
+      <div className="min-w-0">
+        <p className="font-semibold text-navy">{c.name}</p>
+        {c.duration && <p className="mt-0.5 text-navy/60">{c.duration}</p>}
+      </div>
+      <p className="shrink-0 font-bold text-navy">{c.price}</p>
+    </div>
+  );
+}
 
 /** Contact card (desktop), contact bar (phones) and the disclaimer sheet. Contacting creates a reference code. */
 export function ContactPanel({ l }: { l: Listing }) {
@@ -28,7 +46,7 @@ function MediatedPanel({ l }: { l: Listing }) {
   return (
     <>
       <div className="rounded-panel border border-navy/12 bg-white p-6 shadow-card">
-        <p className="font-heading text-[20px] font-bold text-navy">{l.price}</p>
+        <p className="font-heading text-[20px] font-bold text-navy">{headline(l)}</p>
         <AvailabilityBadge value={l.availability} className="mt-2" />
         <LinkButton href={href} full size="lg" className="mt-5">
           <Shield className="h-5 w-5" /> Request through The Plug
@@ -41,7 +59,7 @@ function MediatedPanel({ l }: { l: Listing }) {
       {/* Phones: the request stays one tap away while reading */}
       <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-4 border-t border-navy/10 bg-white/95 px-5 py-3 backdrop-blur-md lg:hidden">
         <div className="min-w-0">
-          <p className="truncate font-heading text-[15px] font-bold text-navy">{l.price}</p>
+          <p className="truncate font-heading text-[15px] font-bold text-navy">{headline(l)}</p>
           <p className="truncate text-[12.5px] text-navy/65">{availabilityOf(l.availability).label}</p>
         </div>
         <LinkButton href={href} className="shrink-0">Request</LinkButton>
@@ -63,6 +81,7 @@ export function AvailabilityBadge({ value, className = "" }: { value?: string; c
 }
 
 function DirectPanel({ l }: { l: Listing }) {
+  const chosen = useChosenPrice();
   const [open, setOpen] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
   const [session, setSession] = useState(0); // fresh steps on each open, not on close (avoids a flash mid-exit)
@@ -74,14 +93,28 @@ function DirectPanel({ l }: { l: Listing }) {
   return (
     <>
       <div className="rounded-panel border border-navy/12 bg-white p-6 shadow-card">
-        <p className="font-heading text-[20px] font-bold text-navy">{l.price}</p>
+        <p className="font-heading text-[20px] font-bold text-navy">{headline(l)}</p>
         <p className="mt-1 text-[14px] text-navy/60">{l.responds}</p>
-        <Button full size="lg" className="mt-5" onClick={show}>
-          <Chat /> Contact this business
-        </Button>
-        <Button variant="secondary" full size="lg" className="mt-3" onClick={() => { setSession((n) => n + 1); setRequestOpen(true); }}>
-          Send a request
-        </Button>
+        {chosen && <ChosenBox c={chosen} />}
+        {chosen ? (
+          <>
+            <Button full size="lg" className="mt-5" onClick={() => { setSession((n) => n + 1); setRequestOpen(true); }}>
+              Request this
+            </Button>
+            <Button variant="secondary" full size="lg" className="mt-3" onClick={show}>
+              <Chat /> Contact this business
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button full size="lg" className="mt-5" onClick={show}>
+              <Chat /> Contact this business
+            </Button>
+            <Button variant="secondary" full size="lg" className="mt-3" onClick={() => { setSession((n) => n + 1); setRequestOpen(true); }}>
+              Send a request
+            </Button>
+          </>
+        )}
         <LinkButton href={`/concierge?listing=${l.slug}`} variant="ghost" size="lg" full className="mt-1">
           Ask a concierge to handle it
         </LinkButton>
@@ -93,8 +126,8 @@ function DirectPanel({ l }: { l: Listing }) {
       {/* Phones: contact stays one tap away while reading */}
       <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-4 border-t border-navy/10 bg-white/95 px-5 py-3 backdrop-blur-md lg:hidden">
         <div className="min-w-0">
-          <p className="truncate font-heading text-[15px] font-bold text-navy">{l.price}</p>
-          <p className="truncate text-[12.5px] text-navy/65">{l.responds}</p>
+          <p className="truncate font-heading text-[15px] font-bold text-navy">{headline(l)}</p>
+          <p className="truncate text-[12.5px] text-navy/65">{chosen ? chosen.name : l.responds}</p>
         </div>
         <div className="flex shrink-0 gap-2">
           <Button variant="secondary" onClick={() => { setSession((n) => n + 1); setRequestOpen(true); }}>Request</Button>
@@ -107,7 +140,7 @@ function DirectPanel({ l }: { l: Listing }) {
       </Sheet>
 
       <Sheet open={requestOpen} onOpenChange={setRequestOpen} title={`Send a request to ${l.name}`}>
-        <RequestForm l={l} key={session} />
+        <RequestForm l={l} key={session} about={chosen ? `${chosen.name} (${chosen.price})` : undefined} />
       </Sheet>
     </>
   );
@@ -207,7 +240,7 @@ function ContactSteps({ l }: { l: Listing }) {
 
 /** "Send a request through The Plug" (issue #50): the details are stored with a reference code and passed to the business. */
 /** A request sent straight to the business (issue #50); also used for emergency providers on /emergency (#150). */
-export function RequestForm({ l }: { l: Pick<Listing, "slug" | "name" | "cat" | "city" | "kind" | "services"> }) {
+export function RequestForm({ l, about }: { l: Pick<Listing, "slug" | "name" | "cat" | "city" | "kind" | "services">; about?: string }) {
   const [ref, setRef] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -243,7 +276,7 @@ export function RequestForm({ l }: { l: Pick<Listing, "slug" | "name" | "cat" | 
         <p className="mt-2 text-[14px] text-navy/60">The Plug records your request and passes it on, so there&apos;s a record if you need help later.</p>
       </div>
       <Field label="What do you need?">
-        <Textarea label="What do you need?" name="message" required minLength={10} maxLength={2000} rows={3} placeholder={`For example: I'd like a quote from ${l.name} for next week.`} />
+        <Textarea label="What do you need?" name="message" required minLength={10} maxLength={2000} rows={3} defaultValue={about ? `I'd like: ${about}. ` : undefined} placeholder={`For example: I'd like a quote from ${l.name} for next week.`} />
       </Field>
       <RequestDetails category={l.cat} service={l.services?.[0]?.name ?? l.kind} defaultCity={l.city} />
       <div className="grid gap-5 md:grid-cols-2">

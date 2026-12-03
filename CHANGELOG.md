@@ -4,6 +4,15 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-04
+
+### Added
+- **Price lists, details and practical info on listings** (#175), from the approved mockups (canvas boards K, L, O):
+  - Businesses (Dashboard › Your listing › **Prices & details**) and the team (the business's admin page) edit: a **price list** in sections, each price fixed, "from", per hour, day or month, or "on request", with duration, a short note and one "Most asked for" per section; the **category's own questions** (cleaning: team, notice, supplies, insurance, staff checks; rentals: type, bedrooms, furnished, shortest stay; and so on); **opening hours**, payment methods, areas served and the year they started.
+  - The listing shows the key facts under the photos, the price list in tabs with **Choose** (the contact card then shows the chosen item and "Request this", and the request starts from it), and opening hours with **Open now**, payment and areas.
+  - Cards and the contact card show **From GH₵ X** from the price list.
+  - New kit controls: a segmented control for 2 to 4 choices, chips for several, a settings-row switch. Longer lists use the shared dropdown.
+
 ## [0.26.0] - 2026-12-04
 
 ### Added

@@ -18,3 +18,21 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
     </label>
   );
 }
+
+/**
+ * A bare switch for settings rows (issue #175): label and explanation sit beside it in the row, as on the approved
+ * Refine and Settings screens. Navy when on.
+ */
+export function Toggle({ checked, onChange, label, id }: { checked: boolean; onChange: (v: boolean) => void; label: string; id?: string }) {
+  return (
+    <S.Root
+      id={id}
+      aria-label={label}
+      checked={checked}
+      onCheckedChange={(v) => onChange(v)}
+      className="relative inline-flex h-[30px] w-[50px] shrink-0 cursor-pointer items-center rounded-full bg-navy/20 p-[3px] transition-colors duration-200 outline-none focus-visible:shadow-[0_0_0_4px_rgb(180_145_63/0.3)] data-[checked]:bg-navy"
+    >
+      <S.Thumb className="block size-6 rounded-full bg-white shadow-[0_1px_3px_rgb(20_23_58/0.3)] transition-transform duration-200 ease-[var(--ease-out)] data-[checked]:translate-x-5" />
+    </S.Root>
+  );
+}

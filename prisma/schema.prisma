@@ -111,6 +111,17 @@ model Business {
   /// Settings (#171): where customer requests are emailed (else the public email, else the owner's), and where
   /// The Plug's emails about quotes, deals and fees go (else the owner's sign-in email).
   requestEmail        String?
+  /// Listing extras (#175): answers to the category's own questions (JSON, src/lib/category-details.ts), opening
+  /// hours (JSON by weekday, src/lib/hours.ts), payment methods (comma list), areas served, year started.
+  details             String               @default("{}")
+  hours               String               @default("{}")
+  payments            String               @default("")
+  areasServed         String               @default("")
+  sinceYear           Int?
+  /// The lowest price on the price list, kept up to date when it's saved, for cards and sorting ("From GH₵ 300").
+  fromPesewas         Int?
+  fromUnit            String?
+  priceItems          PriceItem[]
   alertEmail          String?
   views               ListingViewDay[]
   payoutSubaccount    String?              @unique
@@ -573,4 +584,23 @@ model ListingViewDay {
 
   @@id([businessId, day])
   @@index([day])
+}
+
+/// One line of a business's price list (#175). `unit`: fixed | from | hour | day | month | quote (src/lib/prices.ts).
+model PriceItem {
+  id           String   @id @default(cuid())
+  businessId   String
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  group        String   @default("")
+  name         String
+  note         String?
+  duration     String?
+  unit         String   @default("fixed")
+  pricePesewas Int?
+  popular      Boolean  @default(false)
+  position     Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([businessId, position])
 }
