@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { CardListing } from "@/lib/listings";
 import { fromLabel } from "@/lib/prices";
+import { forSaleHeadline } from "@/lib/sale-items";
 import { Heart, Shield, Star } from "./Icons";
 import { useSaved } from "./saved";
 
@@ -56,7 +57,11 @@ export function ListingCard({ l, sizes = "(min-width:1024px) 25vw, (min-width:64
       <p className="text-[14px] text-navy/60">
         {l.kind} · {l.area}, {l.city}
       </p>
-      {l.from && <p className="mt-1 text-[14px] font-semibold text-navy">{fromLabel(l.from.pesewas, l.from.unit)}</p>}
+      {l.forSale ? (
+        <p className="mt-1 text-[14px] font-semibold text-navy">{forSaleHeadline(l.forSale.kind, l.forSale.count, l.forSale.fromPesewas)}</p>
+      ) : (
+        l.from && <p className="mt-1 text-[14px] font-semibold text-navy">{fromLabel(l.from.pesewas, l.from.unit)}</p>
+      )}
       <StatusBadge status={l.status} className="mt-1.5" />
     </Link>
   );

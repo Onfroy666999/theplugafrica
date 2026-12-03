@@ -3,6 +3,7 @@ import type { Business, Credential, PriceItem, Service } from "@prisma/client";
 import { db } from "./db";
 import type { CatKey } from "./directory";
 import type { Listing } from "./listings";
+import { PUBLIC_ITEM_STATUSES } from "./sale-items";
 import { PUBLIC_STATUSES } from "./status";
 
 type Row = Business & { credentials: Credential[]; services?: Service[]; priceItems?: PriceItem[] };
@@ -20,6 +21,7 @@ export function parseImages(json: string): string[] {
 export function toListing(b: Row): Listing {
   const images = parseImages(b.images);
   return {
+    id: b.id,
     slug: b.slug,
     name: b.name,
     cat: b.category as CatKey,
@@ -67,7 +69,29 @@ export async function getPublicListings(): Promise<Listing[]> {
     include: { credentials: true, services: true },
     orderBy: [{ status: "desc" }, { rating: "desc" }, { createdAt: "desc" }],
   });
-  return rows.map(toListing);
+  return withForSale(rows.map(toListing));
+}
+
+/**
+ * Items for sale on show (issue #183), per business: how many and the lowest price. A dealer without a price list then
+ * reads "From GH₵ X" on cards and in price filters, from its cheapest item.
+ */
+async function withForSale(ls: Listing[]): Promise<Listing[]> {
+  const ids = ls.map((l) => l.id!).filter(Boolean);
+  if (!ids.length) return ls;
+  const rows = await db.saleItem.groupBy({
+    by: ["businessId", "kind"],
+    where: { businessId: { in: ids }, status: { in: PUBLIC_ITEM_STATUSES } },
+    _count: { _all: true },
+    _min: { pricePesewas: true },
+  });
+  for (const l of ls) {
+    const r = rows.find((x) => x.businessId === l.id);
+    if (!r?._min.pricePesewas) continue;
+    l.forSale = { kind: r.kind, count: r._count._all, fromPesewas: r._min.pricePesewas };
+    l.from ??= { pesewas: r._min.pricePesewas, unit: "from" };
+  }
+  return ls;
 }
 
 /** The current web address for a business's old one (issue #94), if it's public; null otherwise. */
@@ -80,7 +104,7 @@ export async function currentSlugFor(oldSlug: string): Promise<string | null> {
 
 export async function getPublicListing(slug: string): Promise<Listing | null> {
   const row = await db.business.findFirst({ where: { slug, ...publicWhere() }, include: { credentials: true, services: true, priceItems: { orderBy: { position: "asc" } } } });
-  return row ? toListing(row) : null;
+  return row ? (await withForSale([toListing(row)]))[0] : null;
 }
 
 /* ---------------- Services (sub-categories, issue #26) ---------------- */
@@ -123,7 +147,7 @@ export async function getServiceListings(category: string, slug: string): Promis
     include: { credentials: true, services: true },
     orderBy: [{ status: "desc" }, { rating: "desc" }, { createdAt: "desc" }],
   });
-  return rows.map(toListing);
+  return withForSale(rows.map(toListing));
 }
 
 /* ---------------- Search engines (issue #13) ---------------- */

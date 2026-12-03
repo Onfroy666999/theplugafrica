@@ -84,9 +84,12 @@ export function parseDetails(json: string | null | undefined): Details {
 }
 
 /** Keeps only valid answers to this category's questions: what the server stores. */
-export function cleanDetails(cat: string, raw: Record<string, unknown>): Details {
+export const cleanDetails = (cat: string, raw: Record<string, unknown>): Details => cleanAnswers(fieldsFor(cat), raw);
+
+/** Keeps only valid answers to these questions (category details, and items for sale in #183). */
+export function cleanAnswers(fields: DetailField[], raw: Record<string, unknown>): Details {
   const out: Details = {};
-  for (const f of fieldsFor(cat)) {
+  for (const f of fields) {
     const v = raw[f.key];
     if (v === undefined || v === null || v === "") continue;
     if (f.kind === "choice" && typeof v === "string" && f.options.includes(v)) out[f.key] = v;

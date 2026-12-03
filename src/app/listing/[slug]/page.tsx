@@ -15,6 +15,8 @@ import { WriteReview } from "./WriteReview";
 import { ViewBeacon } from "@/components/market/ViewBeacon";
 import { KeyFacts, PracticalInfo } from "./ListingFacts";
 import { PriceList } from "./PriceList";
+import { ForSale } from "./ForSale";
+import { getPublicItems } from "@/lib/sale-items-server";
 
 const reviewDate = (d: Date) => new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "Africa/Accra" }).format(d);
 
@@ -65,7 +67,10 @@ export default async function ListingPage({ params }: Props) {
   const reviews = l.isExample
     ? reviewsFor(l).map((r) => ({ name: r.name, when: r.when, rating: r.rating, text: r.text, response: null as string | null }))
     : (await getApprovedReviews(l.slug)).map((r) => ({ name: r.name, when: reviewDate(r.date), rating: r.rating, text: r.body, response: r.response }));
-  const similar = (await getPublicListings()).filter((x) => x.cat === l.cat && x.slug !== l.slug).slice(0, 4);
+  const [similar, forSale] = await Promise.all([
+    getPublicListings().then((all) => all.filter((x) => x.cat === l.cat && x.slug !== l.slug).slice(0, 4)),
+    l.forSale && l.id ? getPublicItems(l.id) : [],
+  ]);
   const imgs = l.images.length >= 3 ? l.images.slice(0, 3) : [...l.images, ...cat.tiles.map((t) => t.img).filter((i) => !l.images.includes(i))].slice(0, 3);
 
   return (
@@ -112,6 +117,12 @@ export default async function ListingPage({ params }: Props) {
 
         <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_380px]">
           <div>
+            {/* Items for sale (#183): a dealer's cars come first, they're what people came for */}
+            {forSale.length > 0 && (
+              <div className="mb-10 border-b border-navy/10 pb-10">
+                <ForSale slug={l.slug} kind={forSale[0].kind} items={forSale} />
+              </div>
+            )}
             <KeyFacts l={l} />
             <Reveal className={l.details && l.details !== "{}" ? "mt-8" : ""}>
               <p className="text-[17px] leading-relaxed text-navy/80">{l.blurb}</p>

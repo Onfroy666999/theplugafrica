@@ -4,6 +4,12 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Added
+- **Items for sale on listings, cars first** (#183), from the approved mockups (canvas boards J, L, N):
+  - Businesses that offer **Vehicles for sale** get a **Cars for sale** tab under Dashboard › Your listing › **Prices & items**. The team gets the same tab on the business's admin page. A car has condition, make, model, year, mileage, gearbox, fuel, colour, customs duty, registration, exchange, price (with an optional earlier price shown crossed out), a description and up to 12 photos. Cars can be marked **Arriving** (with a date), **Sold** (they leave the listing but stay in the list) or shown again. A car with fewer than 5 photos gets a nudge.
+  - The dealer's listing opens with its cars: quick filters with counts (condition, automatic, registered, exchange), sorting (newest, price, year, mileage) and cards with the papers at a glance. Cards on Explore and the contact card read "12 cars from GH₵ 148,000", and the cheapest car counts as the listing's From price in price filters.
+  - **Each car has its own page**: swipeable photos, price, key facts, the seller's description, the dealer, more from the dealer and "Before you pay" advice. Requests and contact start from that car. Car pages are in the sitemap with schema.org Car data.
+
 ## [0.28.0] - 2026-12-04
 
 ### Added
