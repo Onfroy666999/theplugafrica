@@ -4,7 +4,7 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
-## [0.27.0] - 2026-12-04
+## [0.28.0] - 2026-12-04
 
 ### Added
 - **Search filters** (#178), from the approved mockups (canvas boards M and P), on Explore and service pages:
@@ -13,6 +13,8 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
   - The **category's own questions** marked as filters (e.g. rentals: type, bedrooms 1+ to 4+, furnished, shortest stay; cleaning: notice, insured, staff checks), each option with how many it would show. Options with no matches are hidden.
   - Filters in use as removable chips with **Clear all**; sort by **lowest or highest price**.
   - Desktop: a sticky filter sidebar. Phones: a **Filters** button opening a full-screen Refine page with a live "Show N results" button.
+
+## [0.27.0] - 2026-12-04
 
 ### Added
 - **Price lists, details and practical info on listings** (#175), from the approved mockups (canvas boards K, L, O):
