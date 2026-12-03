@@ -30,18 +30,26 @@ export type Listing = {
   mediated?: boolean;
   /** available | limited | unavailable (src/lib/availability.ts) */
   availability?: string;
+  /** Listing extras (issue #175): the lowest price, the category's answers, hours, payment, areas, year started. */
+  from?: { pesewas: number; unit: string } | null;
+  details?: string;
+  hours?: string;
+  payments?: string;
+  areasServed?: string;
+  sinceYear?: number | null;
+  prices?: { id: string; group: string; name: string; note: string | null; duration: string | null; unit: string; pricePesewas: number | null; popular: boolean }[];
 };
 
 /**
  * What a listing card and the Explore search need (issue #76). Pages send only this to the browser, not full listings
  * with descriptions, credentials and every photo: that data was most of the work on phones.
  */
-export type CardListing = Pick<Listing, "slug" | "name" | "cat" | "kind" | "city" | "area" | "blurb" | "status" | "rating" | "reviewCount" | "isExample" | "images">;
+export type CardListing = Pick<Listing, "slug" | "name" | "cat" | "kind" | "city" | "area" | "blurb" | "status" | "rating" | "reviewCount" | "isExample" | "images" | "from">;
 
 /** A listing trimmed for cards and search: the fields above, and only the first photo. */
 export const toCardListing = (l: Listing): CardListing => ({
   slug: l.slug, name: l.name, cat: l.cat, kind: l.kind, city: l.city, area: l.area, blurb: l.blurb, status: l.status,
-  rating: l.rating, reviewCount: l.reviewCount, isExample: l.isExample, images: l.images.slice(0, 1),
+  rating: l.rating, reviewCount: l.reviewCount, isExample: l.isExample, images: l.images.slice(0, 1), from: l.from ?? null,
 });
 
 const REVIEWS: Record<CatKey, Review[]> = {

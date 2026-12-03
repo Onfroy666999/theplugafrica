@@ -26,12 +26,14 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
         { href: "/business/reviews", label: "Reviews", badge: business.reviewCount || undefined },
         { href: "/business/fees", group: "Money", label: "Fees & payments", badge: badges.feesDue ? `${badges.feesDue} due` : undefined, tone: badges.feesDue ? "alert" : undefined },
         { href: "/business/listing", label: "Your listing & photos", group: "Your listing" },
+        { href: "/business/prices", label: "Prices & details" },
         { href: "/business/checks", label: "Agreement & checks" },
         { href: "/business/settings", label: "Settings" },
       ]
     : [
         { href: "/business", label: "Getting listed" },
         { href: "/business/listing", label: "Your listing & photos" },
+        { href: "/business/prices", label: "Prices & details" },
         { href: "/business/checks", label: "Agreement & checks" },
       ];
   if (!viewer) nav.push({ href: "/account", label: "Your personal account", group: listed ? "You" : undefined });

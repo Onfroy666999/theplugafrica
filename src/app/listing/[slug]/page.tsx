@@ -13,6 +13,8 @@ import { abs, jsonLd, pageMeta } from "@/lib/site";
 import { AvailabilityBadge, ContactPanel } from "./ContactPanel";
 import { WriteReview } from "./WriteReview";
 import { ViewBeacon } from "@/components/market/ViewBeacon";
+import { KeyFacts, PracticalInfo } from "./ListingFacts";
+import { PriceList } from "./PriceList";
 
 const reviewDate = (d: Date) => new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "Africa/Accra" }).format(d);
 
@@ -110,10 +112,10 @@ export default async function ListingPage({ params }: Props) {
 
         <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_380px]">
           <div>
-            <Reveal>
+            <KeyFacts l={l} />
+            <Reveal className={l.details && l.details !== "{}" ? "mt-8" : ""}>
               <p className="text-[17px] leading-relaxed text-navy/80">{l.blurb}</p>
               <p className="mt-4 text-[15.5px] leading-relaxed text-navy/65">{l.about}</p>
-              <p className="mt-4 text-[14px] text-navy/65">Languages: {l.languages.join(", ")}</p>
               {!!l.services?.length && (
                 <div className="mt-5 flex flex-wrap gap-2">
                   {l.services.map((sv) => (
@@ -124,6 +126,21 @@ export default async function ListingPage({ params }: Props) {
                 </div>
               )}
             </Reveal>
+
+            {/* Prices (#175): the business's own price list */}
+            {!!l.prices?.length && (
+              <Reveal className="mt-10 border-t border-navy/10 pt-10">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="font-heading text-[22px] font-bold text-navy">Prices</h2>
+                  <p className="text-[13.5px] text-navy/55">Set by {l.name}. Choose one to ask about it.</p>
+                </div>
+                <div className="mt-4">
+                  <PriceList items={l.prices} />
+                </div>
+              </Reveal>
+            )}
+
+            <PracticalInfo l={l} />
 
             {/* Credentials */}
             <Reveal className="mt-10 border-t border-navy/10 pt-10">

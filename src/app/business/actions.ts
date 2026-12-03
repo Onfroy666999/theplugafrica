@@ -21,6 +21,7 @@ import { abs } from "@/lib/site";
 import { respondToReportedDeal } from "@/lib/follow-ups";
 import { setUpPayouts } from "@/lib/split-payments";
 import { AVAILABILITY } from "@/lib/availability";
+import { saveDetails, savePractical, savePriceList, type ExtrasResult } from "@/lib/listing-extras";
 import { QUOTE_DAYS, customerEmailOf, sendQuoteEmail } from "@/lib/quotes";
 import { token as randomToken } from "@/lib/fee-server";
 import { makeRef } from "@/lib/validation";
@@ -422,4 +423,35 @@ export async function saveBusinessSettings(fd: FormData): Promise<Result> {
   revalidatePath("/business/settings");
   revalidatePath(`/listing/${o.business.slug}`);
   return { ok: true };
+}
+
+// ---- Prices, details and practical info (issue #175) ----
+
+async function afterExtras(slug: string) {
+  revalidatePath("/business/prices");
+  revalidatePath(`/listing/${slug}`);
+}
+
+export async function saveMyPriceList(items: unknown): Promise<ExtrasResult> {
+  const o = await owner();
+  if (!o) return GONE;
+  const r = await savePriceList(o.business.id, items);
+  if (r.ok) await afterExtras(o.business.slug);
+  return r;
+}
+
+export async function saveMyDetails(answers: unknown): Promise<ExtrasResult> {
+  const o = await owner();
+  if (!o) return GONE;
+  const r = await saveDetails(o.business.id, o.business.category, answers);
+  if (r.ok) await afterExtras(o.business.slug);
+  return r;
+}
+
+export async function saveMyPractical(data: unknown): Promise<ExtrasResult> {
+  const o = await owner();
+  if (!o) return GONE;
+  const r = await savePractical(o.business.id, data);
+  if (r.ok) await afterExtras(o.business.slug);
+  return r;
 }
