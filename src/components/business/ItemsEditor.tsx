@@ -11,9 +11,9 @@ import { Toggle } from "@/components/ui/Switch";
 import { call } from "@/lib/call";
 import type { Details } from "@/lib/category-details";
 import { ghs } from "@/lib/prices";
-import { GOOD_PHOTO_COUNT, ITEM_STATUSES, MAX_ITEM_PHOTOS, arrivalLabel, itemKind, itemSpecs, type SaleItemView } from "@/lib/sale-items";
+import { GOOD_PHOTO_COUNT, ITEM_STATUSES, MAX_ITEM_PHOTOS, arrivalLabel, itemKind, itemSpecs, type ItemField, type SaleItemView } from "@/lib/sale-items";
 
-// Items for sale (issue #183, canvas board L): the list with Shown / Arriving / Sold, and the add-or-edit form beside
+// Items for sale (issues #183 and #187, canvas board L): the list with Shown / Arriving / Sold, and the add-or-edit form beside
 // it (above it on phones). Used by the business on its dashboard and by the team on the business's admin page.
 
 type Res = { ok: true; id: string } | { ok: false; error: string; field?: string };
@@ -45,6 +45,9 @@ function answers(kind: string, d: Draft["details"]): Details {
   }
   return out;
 }
+
+/** "a car", "an item". */
+const an = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
 
 export function ItemsEditor({ kind, items, actions, readOnly = false }: { kind: string; items: SaleItemView[]; actions: ItemActions; readOnly?: boolean }) {
   const k = itemKind(kind)!;
@@ -96,7 +99,7 @@ export function ItemsEditor({ kind, items, actions, readOnly = false }: { kind: 
           </div>
           {!readOnly && (
             <Button size="sm" className="lg:hidden" onClick={() => startEdit(blank())}>
-              Add a {k.one}
+              Add {an(k.one)}
             </Button>
           )}
         </div>
@@ -120,7 +123,7 @@ export function ItemsEditor({ kind, items, actions, readOnly = false }: { kind: 
                     <p className="mt-0.5 truncate text-[13px] text-navy/60">
                       {[i.details.condition, itemSpecs(i)[0], arriving ?? (few ? null : `${i.images.length} photos`)].filter(Boolean).join(" · ")}
                     </p>
-                    {few && <p className="mt-0.5 text-[12.5px] font-semibold text-warn">{i.images.length ? `Only ${i.images.length} ${i.images.length === 1 ? "photo" : "photos"}` : "No photos yet"}: add the inside, the engine and the papers</p>}
+                    {few && <p className="mt-0.5 text-[12.5px] font-semibold text-warn">{i.images.length ? `Only ${i.images.length} ${i.images.length === 1 ? "photo" : "photos"}` : "No photos yet"}: {k.photoNudge}</p>}
                   </div>
                   <div className="col-span-2 flex items-center justify-between gap-2 sm:col-span-1 sm:flex-col sm:items-end sm:justify-start">
                     <p className={`font-bold whitespace-nowrap ${i.status === "sold" ? "text-navy/60" : "text-navy"}`}>{ghs(i.pricePesewas)}</p>
@@ -183,12 +186,17 @@ function ItemForm({ kind, draft, actions, onDone, onCancel }: { kind: string; dr
   const root = useRef<HTMLFormElement>(null);
   const set = (key: string, v: string | boolean) => setD((x) => ({ ...x, details: { ...x.details, [key]: v } }));
   const editing = Boolean(d.id);
-  const field = (key: string) => k.fields.find((f) => f.key === key)!;
-  const choice = (key: string) => {
-    const f = field(key);
-    return f.kind === "choice" ? f.options.map((o) => ({ value: o, label: o })) : [];
-  };
-  const req = (key: string) => (field(key).required ? " *" : "");
+  // The kind's own questions, laid out by shape: up to three choices as a segmented control across the form, longer
+  // lists as the shared dropdown, text and numbers as fields (two to a row), yes/no questions as switch rows at the end.
+  const wide = (f: ItemField) => (f.kind === "choice" && f.options.length <= 3) || (f.kind === "text" && (f.max ?? 0) >= 70);
+  const questions = k.fields.filter((f) => f.kind !== "yesno");
+  const switches = k.fields.filter((f) => f.kind === "yesno");
+  const rows: ItemField[][] = [];
+  for (const f of questions) {
+    const last = rows.at(-1);
+    if (!wide(f) && last && last.length === 1 && !wide(last[0])) last.push(f);
+    else rows.push([f]);
+  }
 
   async function upload(files: FileList | null) {
     if (!files?.length) return;
@@ -209,7 +217,7 @@ function ItemForm({ kind, draft, actions, onDone, onCancel }: { kind: string; dr
   async function save() {
     setBusy("save");
     setError(null);
-    const r = await call(actions.save({ id: d.id, price: d.price, was: d.was, about: d.about, images: d.images, status: d.status, arrivesOn: d.status === "arriving" ? d.arrivesOn : "", details: answers(kind, d.details) }));
+    const r = await call(actions.save({ id: d.id, kind, price: d.price, was: d.was, about: d.about, images: d.images, status: d.status, arrivesOn: d.status === "arriving" ? d.arrivesOn : "", details: answers(kind, d.details) }));
     setBusy(null);
     if (!r.ok) {
       setError({ text: r.error, field: "field" in r ? r.field : undefined });
@@ -228,12 +236,28 @@ function ItemForm({ kind, draft, actions, onDone, onCancel }: { kind: string; dr
     onDone("Deleted.");
   }
 
-  const text = (key: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => {
-    const f = field(key);
+  const control = (f: ItemField) => {
+    const star = f.required ? " *" : "";
+    const v = String(d.details[f.key] ?? "");
+    if (f.kind === "choice" && f.options.length <= 3)
+      return (
+        <fieldset key={f.key} data-field={f.key}>
+          <legend className="mb-2 text-[14px] font-semibold">{f.label}{star}</legend>
+          <Segmented label={f.label} allowNone={!f.required} options={f.options.map((o) => ({ value: o, label: o }))} value={v} onChange={(x) => set(f.key, x)} />
+        </fieldset>
+      );
+    if (f.kind === "choice")
+      return (
+        <div key={f.key} data-field={f.key}>
+          <Field label={`${f.label}${star}`}>
+            <Select label={f.label} options={[{ value: "", label: f.required ? "Choose" : "Not set" }, ...f.options.map((o) => ({ value: o, label: o }))]} value={v} onChange={(x) => set(f.key, x)} />
+          </Field>
+        </div>
+      );
     return (
-      <div data-field={key}>
-        <Field label={`${f.label}${req(key)}`} hint={f.kind === "number" ? f.unit : undefined}>
-          <Input label={f.label} value={String(d.details[key] ?? "")} onChange={(e) => set(key, e.target.value)} maxLength={f.kind === "text" ? f.max : 12} placeholder={f.hint} {...extra} />
+      <div key={f.key} data-field={f.key}>
+        <Field label={`${f.label}${star}`} hint={f.kind === "number" ? f.unit : undefined}>
+          <Input label={f.label} value={v} onChange={(e) => set(f.key, e.target.value)} maxLength={f.kind === "text" ? f.max : 12} placeholder={f.kind === "number" ? undefined : f.hint} inputMode={f.kind === "number" ? "numeric" : undefined} />
         </Field>
       </div>
     );
@@ -249,61 +273,30 @@ function ItemForm({ kind, draft, actions, onDone, onCancel }: { kind: string; dr
       className="space-y-4 rounded-panel border border-line bg-white p-5 md:p-6"
     >
       <div>
-        <h2 className="font-heading text-[19px] font-bold text-navy">{editing ? `Edit this ${k.one}` : `Add a ${k.one}`}</h2>
-        <p className="mt-1 text-[13.5px] text-navy/60">Starred answers are needed. Customers can filter your {k.many} by condition, gearbox, registration and exchange.</p>
+        <h2 className="font-heading text-[19px] font-bold text-navy">{editing ? `Edit this ${k.one}` : `Add ${an(k.one)}`}</h2>
+        <p className="mt-1 text-[13.5px] text-navy/60">Starred answers are needed. Customers filter by these answers, so fill in what you can.</p>
       </div>
 
-      <fieldset data-field="condition">
-        <legend className="mb-2 text-[14px] font-semibold">Condition *</legend>
-        <Segmented label="Condition" options={choice("condition")} value={String(d.details.condition ?? "")} onChange={(v) => set("condition", v)} />
-      </fieldset>
+      {rows.map((row) => (row.length === 2 ? <div key={row[0].key} className="grid grid-cols-2 gap-3">{row.map(control)}</div> : control(row[0])))}
 
-      <div className="grid grid-cols-2 gap-3">
-        <div data-field="make">
-          <Field label="Make *">
-            <Select label="Make" options={[{ value: "", label: "Choose" }, ...choice("make")]} value={String(d.details.make ?? "")} onChange={(v) => set("make", v)} />
-          </Field>
+      {switches.length > 0 && (
+        <div className="divide-y divide-line rounded-field border border-line px-4">
+          {switches.map((f) => {
+            const label = f.kind === "yesno" ? (f.yes ?? f.label) : f.label;
+            return (
+              <div key={f.key} className="flex min-h-[56px] items-center justify-between gap-3 py-2">
+                <span className="text-[14.5px] font-medium">{label}</span>
+                <Toggle label={label} checked={d.details[f.key] === true} onChange={(v) => set(f.key, v)} />
+              </div>
+            );
+          })}
         </div>
-        {text("model")}
-        {text("year", { inputMode: "numeric", placeholder: "2020" })}
-        {text("mileage", { inputMode: "numeric", placeholder: "41,000" })}
-      </div>
-
-      <fieldset data-field="transmission">
-        <legend className="mb-2 text-[14px] font-semibold">Gearbox *</legend>
-        <Segmented label="Gearbox" options={choice("transmission")} value={String(d.details.transmission ?? "")} onChange={(v) => set("transmission", v)} />
-      </fieldset>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div data-field="fuel">
-          <Field label="Fuel *">
-            <Select label="Fuel" options={[{ value: "", label: "Choose" }, ...choice("fuel")]} value={String(d.details.fuel ?? "")} onChange={(v) => set("fuel", v)} />
-          </Field>
-        </div>
-        {text("colour")}
-      </div>
-
-      <fieldset data-field="customs">
-        <legend className="mb-2 text-[14px] font-semibold">Customs duty</legend>
-        <Segmented label="Customs duty" allowNone options={choice("customs")} value={String(d.details.customs ?? "")} onChange={(v) => set("customs", v)} />
-      </fieldset>
-
-      <div className="divide-y divide-line rounded-field border border-line px-4">
-        {(["registered", "exchange"] as const).map((key) => {
-          const f = field(key);
-          return (
-            <div key={key} className="flex min-h-[56px] items-center justify-between gap-3 py-2">
-              <span className="text-[14.5px] font-medium">{f.kind === "yesno" ? f.yes : f.label}</span>
-              <Toggle label={f.kind === "yesno" ? (f.yes ?? f.label) : f.label} checked={d.details[key] === true} onChange={(v) => set(key, v)} />
-            </div>
-          );
-        })}
-      </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <div data-field="price">
           <Field label="Price (GH₵) *">
-            <Input label="Price in cedis" inputMode="decimal" value={d.price} onChange={(e) => setD((x) => ({ ...x, price: e.target.value }))} placeholder="212,000" maxLength={20} />
+            <Input label="Price in cedis" inputMode="decimal" value={d.price} onChange={(e) => setD((x) => ({ ...x, price: e.target.value }))} placeholder={k.key === "car" ? "212,000" : "4,500"} maxLength={20} />
           </Field>
         </div>
         <div data-field="was">
@@ -314,8 +307,8 @@ function ItemForm({ kind, draft, actions, onDone, onCancel }: { kind: string; dr
       </div>
 
       <div data-field="about">
-        <Field label="About this car" hint="optional">
-          <Textarea label="About this car" rows={3} maxLength={2000} value={d.about} onChange={(e) => setD((x) => ({ ...x, about: e.target.value }))} placeholder="History, service record, extras, what's been replaced." />
+        <Field label={`About this ${k.one}`} hint="optional">
+          <Textarea label={`About this ${k.one}`} rows={3} maxLength={2000} value={d.about} onChange={(e) => setD((x) => ({ ...x, about: e.target.value }))} placeholder={k.aboutHint} />
         </Field>
       </div>
 
@@ -347,7 +340,7 @@ function ItemForm({ kind, draft, actions, onDone, onCancel }: { kind: string; dr
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" disabled={busy !== null} onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
           </label>
         )}
-        <p className="mt-2 text-[12.5px] text-navy/55">The first photo is the cover. Show the outside from each side, the inside, the engine and the papers.</p>
+        <p className="mt-2 text-[12.5px] text-navy/55">The first photo is the cover. {k.photoHint}</p>
       </div>
 
       <fieldset>

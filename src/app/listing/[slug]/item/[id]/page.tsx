@@ -56,7 +56,8 @@ export default async function ItemPage({ params }: Props) {
   const { l, i } = x;
   const k = itemKind(i.kind)!;
   const cat = CATS.find((c) => c.key === l.cat)!;
-  const more = (await getPublicItems(l.id!)).filter((o) => o.id !== i.id);
+  // More from this seller: the same kind first.
+  const more = (await getPublicItems(l.id!)).filter((o) => o.id !== i.id).sort((a, b) => Number(b.kind === i.kind) - Number(a.kind === i.kind));
   const badges = itemBadges(i);
   const arriving = arrivalLabel(i);
   const facts = itemFacts(i);
@@ -65,11 +66,12 @@ export default async function ItemPage({ params }: Props) {
 
   const ld = {
     "@context": "https://schema.org",
-    "@type": i.kind === "car" ? "Car" : "Product",
+    "@type": k.schema,
     name: i.title,
     url: abs(`${href}/item/${i.id}`),
     image: i.images.map(abs),
     ...(i.about && { description: i.about }),
+    ...(i.details.brand && i.details.brand !== "Other" && { brand: { "@type": "Brand", name: i.details.brand } }),
     ...(i.kind === "car" && {
       ...(i.details.make && i.details.make !== "Other" && { brand: { "@type": "Brand", name: i.details.make } }),
       ...(typeof i.details.year === "number" && { vehicleModelDate: String(i.details.year) }),
@@ -81,7 +83,7 @@ export default async function ItemPage({ params }: Props) {
       "@type": "Offer",
       price: i.pricePesewas / 100,
       priceCurrency: "GHS",
-      itemCondition: i.details.condition === "Brand new" ? "https://schema.org/NewCondition" : "https://schema.org/UsedCondition",
+      itemCondition: ["Brand new", "Made to order"].includes(String(i.details.condition)) ? "https://schema.org/NewCondition" : i.details.condition === "Refurbished" ? "https://schema.org/RefurbishedCondition" : "https://schema.org/UsedCondition",
       availability: i.status === "arriving" ? "https://schema.org/PreOrder" : "https://schema.org/InStock",
       seller: { "@type": "Organization", name: l.name, url: abs(href) },
     },
@@ -176,9 +178,9 @@ export default async function ItemPage({ params }: Props) {
                 <Shield className="h-5 w-5 text-gold" /> Before you pay
               </h2>
               <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[14.5px] leading-relaxed text-navy/75">
-                <li>See the {k.one} and its papers in person{i.kind === "car" ? ", and take a test drive" : ""}.</li>
-                {i.kind === "car" && <li>Check the chassis number against the documents, and the papers with DVLA.</li>}
-                <li>Never send a deposit to hold something you haven&apos;t seen.</li>
+                {k.tips.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
                 <li>The Plug doesn&apos;t take payment for items and can&apos;t guarantee them. Ask for your reference code when you contact the seller.</li>
               </ul>
               <p className="mt-3 text-[13.5px]">

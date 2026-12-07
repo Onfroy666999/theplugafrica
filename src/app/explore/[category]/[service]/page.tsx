@@ -7,6 +7,8 @@ import { ConciergeServiceView } from "./ConciergeServiceView";
 import { CITIES } from "@/lib/listings";
 import { pageMeta } from "@/lib/site";
 import { ServiceView } from "./ServiceView";
+import { itemKindForService } from "@/lib/sale-items";
+import { getServiceItems } from "@/lib/sale-items-server";
 
 export const dynamic = "force-dynamic";
 
@@ -45,5 +47,8 @@ export default async function ServicePage({ params }: Props) {
     return <ConciergeServiceView cat={cat} svc={svc} siblings={siblings.filter((s) => !listedOn(cat.key, s.slug))} listed={shown} />;
   }
   const cities = CITIES.filter((c) => listings.some((l) => l.city === c));
-  return <ServiceView cat={cat} svc={svc} listings={listings} siblings={siblings} cities={cities} />;
+  // Where the service sells items one by one (cars, phones, furniture), the page searches the items themselves (#187).
+  const kind = itemKindForService(svc.slug);
+  const items = kind ? await getServiceItems(cat.key, svc.slug) : [];
+  return <ServiceView cat={cat} svc={svc} listings={listings} siblings={siblings} cities={cities} items={items} itemKind={kind?.key ?? null} />;
 }
