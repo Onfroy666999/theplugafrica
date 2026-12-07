@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Fraunces, Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { headers } from "next/headers";
 import "./globals.css";
+import { NONCE_HEADER } from "@/lib/content-policy";
 import { isStaging } from "@/lib/runtime";
 import { SITE_URL, pageMeta } from "@/lib/site";
 
@@ -33,15 +35,18 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  // The script policy's nonce for this request, set by the middleware (issue #201). Reading it makes every page render
+  // per request, which a nonce needs: a page built ahead of time would carry a stale one and its scripts wouldn't run.
+  const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
   return (
     // suppressHydrationWarning: browser extensions (e.g. Grammarly) inject attributes on <html>/<body>.
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* Lets CSS hide scroll-reveal content only when scripts can run (issue #94); without scripts it stays visible. */}
-        <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
       </head>
       <body className={`${fraunces.variable} ${inter.variable} ${jakarta.variable} antialiased`} suppressHydrationWarning>
         {isStaging() && (
