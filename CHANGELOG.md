@@ -4,6 +4,8 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-07
+
 ### Added
 - **Phones, furniture and searching items across sellers** (#187):
   - **Phones & electronics** and **Furniture & home** sellers now add items one by one, like car dealers: each kind has its own questions (phones: type, condition, brand, model, storage, colour, warranty, boxed, delivery, exchange; furniture: what it is, type, condition, material, size, colour, delivery, assembly), its own tags, facts and "Before you pay" advice. A business that offers several of these services gets a tab for each kind.
