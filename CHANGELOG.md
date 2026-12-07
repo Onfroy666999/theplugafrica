@@ -4,6 +4,8 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-07
+
 ### Changed
 - The footer no longer shows "Photos: Unsplash"; photo credits stay in `public/images/CREDITS.md` (#193).
 
