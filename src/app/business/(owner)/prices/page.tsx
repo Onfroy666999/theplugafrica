@@ -12,8 +12,8 @@ export default async function Prices() {
   return (
     <div className="space-y-5">
       <PageTitle
-        title={sale ? "Prices & items" : "Prices & details"}
-        sub={sale ? "What customers see under Prices, your items for sale and About on your listing. Changes go live when you save." : "What customers see under Prices and About on your listing. Changes go live when you save."}
+        title={sale.length ? "Prices & items" : "Prices & details"}
+        sub={sale.length ? "What customers see under Prices, your items for sale and About on your listing. Changes go live when you save." : "What customers see under Prices and About on your listing. Changes go live when you save."}
       />
       <ListingExtras
         data={{ ...data, sale }}

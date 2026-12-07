@@ -17,6 +17,7 @@ import { KeyFacts, PracticalInfo } from "./ListingFacts";
 import { PriceList } from "./PriceList";
 import { ForSale } from "./ForSale";
 import { getPublicItems } from "@/lib/sale-items-server";
+import { ITEM_KINDS } from "@/lib/sale-items";
 
 const reviewDate = (d: Date) => new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "Africa/Accra" }).format(d);
 
@@ -119,8 +120,10 @@ export default async function ListingPage({ params }: Props) {
           <div>
             {/* Items for sale (#183): a dealer's cars come first, they're what people came for */}
             {forSale.length > 0 && (
-              <div className="mb-10 border-b border-navy/10 pb-10">
-                <ForSale slug={l.slug} kind={forSale[0].kind} items={forSale} />
+              <div id="for-sale" className="mb-10 scroll-mt-24 space-y-12 border-b border-navy/10 pb-10">
+                {ITEM_KINDS.filter((k) => forSale.some((i) => i.kind === k.key)).map((k) => (
+                  <ForSale key={k.key} slug={l.slug} kind={k.key} items={forSale.filter((i) => i.kind === k.key)} />
+                ))}
               </div>
             )}
             <KeyFacts l={l} />

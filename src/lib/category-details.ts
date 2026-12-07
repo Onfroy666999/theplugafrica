@@ -11,7 +11,13 @@ export type DetailField =
   | { key: string; label: string; kind: "choice"; options: string[]; filter?: boolean; hint?: string }
   | { key: string; label: string; kind: "multi"; options: string[]; filter?: boolean; hint?: string }
   | { key: string; label: string; kind: "yesno"; filter?: boolean; hint?: string; yes?: string }
-  | { key: string; label: string; kind: "number"; unit?: string; filter?: boolean; hint?: string; min?: number; max?: number }
+  | {
+      key: string; label: string; kind: "number"; unit?: string; filter?: boolean; hint?: string; min?: number; max?: number;
+      /** "At least" choices offered as a filter (default 1 to 4, as for bedrooms); a car's year uses 2010, 2015 … */
+      steps?: number[];
+      /** How a picked step reads as a chip: "2015 or newer" instead of "2015+ year". */
+      stepSuffix?: string;
+    }
   | { key: string; label: string; kind: "text"; filter?: boolean; hint?: string; max?: number };
 
 export const CATEGORY_DETAILS: Record<CatKey, DetailField[]> = {
