@@ -4,6 +4,14 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Security
+- **Hardening from the security review of 7 Dec 2026** (#191):
+  - Every response now carries security headers: HTTPS only for two years (HSTS), no content-type guessing, no framing of the site by other sites (which protects the admin from clickjacking), a strict referrer policy, camera, microphone and location switched off, and a first content policy (`frame-ancestors`, `base-uri`, `object-src`). The `x-powered-by` header is gone. Static files get the same from `public/_headers`.
+  - **Admin sign-out ends the session on the server**: a copied cookie stops working, and the account is signed out on every device.
+  - **Reference codes** (PLG-, CNC- and the rest) come from the system's secure random source.
+  - **Uploaded photos lose their embedded details** (GPS location, device, time, comments); the orientation and the picture are kept.
+  - Updated `@opennextjs/cloudflare` and `wrangler` for advisories in their build tools.
+
 ## [0.30.0] - 2026-12-07
 
 ### Added

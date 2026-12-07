@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { endSession, requireAdmin, startSession } from "@/lib/auth";
+import { endSession, getAdmin, requireAdmin, startSession } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { saveDetails, savePractical, savePriceList, type ExtrasResult } from "@/lib/listing-extras";
 import { deleteItem, saveItem, setItemStatus, type ItemResult } from "@/lib/sale-items-server";
@@ -66,6 +66,9 @@ export async function login(_: unknown, fd: FormData): Promise<{ ok: true } | { 
 }
 
 export async function logout() {
+  // Signing out ends the session on the server too (#191): a copy of the cookie stops working, on every device.
+  const me = await getAdmin();
+  if (me) await db.admin.update({ where: { id: me.id }, data: { sessionsSince: new Date() } });
   await endSession();
   redirect("/admin/login");
 }
