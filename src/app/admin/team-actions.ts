@@ -114,8 +114,9 @@ export async function resetTwoStep(adminId: string): Promise<Result> {
   const a = await db.admin.findUnique({ where: { id: adminId }, select: { id: true, name: true, totpEnabledAt: true } });
   if (!a) return { ok: false, error: "That account no longer exists." };
   if (!a.totpEnabledAt) return { ok: true };
-  // Their open sessions end too: if the phone was stolen rather than lost, nothing stays signed in.
-  await db.admin.update({ where: { id: a.id }, data: { ...TWO_STEP_OFF, sessionsSince: new Date() } });
+  // Their open sessions end too: if the phone was stolen rather than lost, nothing stays signed in. Just over a second
+  // ahead, as in logout: session checks allow a second of slack, and a session started moments ago must end too.
+  await db.admin.update({ where: { id: a.id }, data: { ...TWO_STEP_OFF, sessionsSince: new Date(Date.now() + 1100) } });
   await audit(me, "team.two_step_off", `Turned off two-step sign-in for ${a.name}`, { type: "admin", id: a.id });
   revalidatePath("/admin/team");
   return { ok: true };

@@ -114,8 +114,9 @@ describe("two-step sign-in", () => {
     expect((await page("/admin/team", owner.cookie)).html).toMatch(/Two-step sign-in (<!-- -->)?on/);
     expect((await act("resetTwoStep", [me.id], { cookie: owner.cookie, at: "/admin/team", ip: visitor() })).result).toMatchObject({ ok: true });
 
-    await new Promise((r) => setTimeout(r, 1200));
     expect((await page("/admin", cookie)).status).not.toBe(200);
+    // Signing in again works a moment later.
+    await new Promise((r) => setTimeout(r, 2600));
     const again = await signIn();
     expect(again.result).toMatchObject({ ok: true });
     expect((await page("/admin", again.cookie)).status).toBe(200);
