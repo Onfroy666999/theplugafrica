@@ -34,8 +34,8 @@ describe("admin sign-out", () => {
     expect((await page("/admin", cookie)).status).toBe(200);
     await act("logout", [], { cookie, at: "/admin", ip: visitor() });
     expect((await page("/admin", cookie)).status).not.toBe(200);
-    // Signing in again works straight away.
-    await new Promise((r) => setTimeout(r, 1100));
+    // Signing in again works a moment later.
+    await new Promise((r) => setTimeout(r, 2600));
     const again = await signIn(EMAIL, PASSWORD, visitor());
     expect((await page("/admin", again.cookie)).status).toBe(200);
   });

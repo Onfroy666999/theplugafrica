@@ -68,7 +68,9 @@ export async function login(_: unknown, fd: FormData): Promise<{ ok: true } | { 
 export async function logout() {
   // Signing out ends the session on the server too (#191): a copy of the cookie stops working, on every device.
   const me = await getAdmin();
-  if (me) await db.admin.update({ where: { id: me.id }, data: { sessionsSince: new Date() } });
+  // Just over a second ahead: session checks allow a second of slack (token times are whole seconds), and a session
+  // started moments before signing out must end too.
+  if (me) await db.admin.update({ where: { id: me.id }, data: { sessionsSince: new Date(Date.now() + 1100) } });
   await endSession();
   redirect("/admin/login");
 }
