@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { stripPhotoMetadata } from "./photo-metadata";
 import { onWorkers } from "./runtime";
 import { deleteFromStorage, storageEnabled, uploadToStorage } from "./storage";
 
@@ -31,7 +32,9 @@ export async function storePhotos(input: FormDataEntryValue[]): Promise<{ ok: tr
     if (f.size > MAX_BYTES) return { ok: false, error: `${f.name} is over 6 MB.` };
     const bytes = await f.arrayBuffer();
     if (!looksLike(ext, new Uint8Array(bytes.slice(0, 12)))) return { ok: false, error: `${f.name} isn't a valid ${ext.toUpperCase()} image.` };
-    ready.push({ name: `${Date.now().toString(36)}-${randomBytes(6).toString("hex")}.${ext}`, bytes, type: f.type });
+    // Without the location, device and other details a camera embeds (#191); the picture itself is untouched.
+    const clean = stripPhotoMetadata(ext, new Uint8Array(bytes));
+    ready.push({ name: `${Date.now().toString(36)}-${randomBytes(6).toString("hex")}.${ext}`, bytes: clean.slice().buffer, type: f.type });
   }
 
   try {

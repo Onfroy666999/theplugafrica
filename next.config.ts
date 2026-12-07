@@ -1,6 +1,22 @@
 import type { NextConfig } from "next";
 
+// Sent with every response (issue #191). The content policy is the part that needs no per-page nonce: nobody may frame
+// the site (clickjacking the admin), plugins are off, and a planted <base> can't redirect links. A full script policy
+// is a later step. Static files get the same headers from public/_headers, since Cloudflare serves those directly.
+const securityHeaders = [
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), browsing-topics=()" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+];
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   // Lets a production build run alongside the dev server without sharing a build folder.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   // Bundle Prisma's generated client for the Workers runtime (issue #4).
