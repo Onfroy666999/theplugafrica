@@ -4,6 +4,9 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Changed
+- **The browser tab icon is now the site's logo** (#197): the Linked Mark in navy and gold on the brand cream, as `icon.svg`, a matching `favicon.ico` and an Apple touch icon for phones' home screens. It replaces the framework's default icon.
+
 ## [0.31.0] - 2026-12-07
 
 ### Changed
