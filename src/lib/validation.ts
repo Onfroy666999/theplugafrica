@@ -12,7 +12,9 @@ const optionalEmail = z.string().trim().toLowerCase().max(160).optional().transf
 /** A reference code such as CNC-7KQ2-M9XA: a prefix and 8 characters that can't be confused (no 0/O, 1/I). */
 export function makeRef(prefix: string) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const pick = (n: number) => Array.from({ length: n }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+  // From the system's secure random source (#191): a code lets its holder review a business, so it mustn't be guessable.
+  // 32 characters, so each byte's low five bits pick one evenly.
+  const pick = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => chars[b & 31]).join("");
   return `${prefix}-${pick(4)}-${pick(4)}`;
 }
 

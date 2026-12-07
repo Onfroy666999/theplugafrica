@@ -153,7 +153,7 @@ export function Footer() {
           </div>
         ))}
       </div>
-      <div className="border-t border-navy/10 py-5 text-center text-[12px] text-navy/65">© The Plug Africa · Photos: Unsplash</div>
+      <div className="border-t border-navy/10 py-5 text-center text-[12px] text-navy/65">© The Plug Africa</div>
     </footer>
   );
 }
