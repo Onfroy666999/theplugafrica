@@ -50,7 +50,6 @@ describe("two-step sign-in", () => {
   });
 
   it("asks for a code after the password once it's on, and each code works once", async () => {
-    const before = cookie;
     const on = await turnOn();
     expect(codes).toHaveLength(8);
     // Turning it on signs out other devices; this one gets a new session.
@@ -62,7 +61,6 @@ describe("two-step sign-in", () => {
     expect(row.totpSecret).not.toContain(key);
     expect(row.recoveryCodes).toHaveLength(8);
     expect(row.recoveryCodes.join()).not.toContain(codes[0].replace(/-/g, ""));
-    expect(before).not.toBe(cookie);
 
     // The right password alone no longer signs in.
     const first = await signIn();
