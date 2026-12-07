@@ -4,6 +4,11 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-07
+
+### Fixed
+- **The script policy from 0.32.0 is now actually sent on the live site** (#205): on Cloudflare the fixed header in the site's configuration replaced the one carrying the script rules, so browsers received only the older, basic policy. Pages now get their policy from one place. Nothing was broken in the meantime; the extra protection just wasn't active.
+
 ## [0.32.0] - 2026-12-07
 
 ### Security
