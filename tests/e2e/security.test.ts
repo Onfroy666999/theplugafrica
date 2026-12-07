@@ -45,6 +45,13 @@ describe("script policy (#201)", () => {
     }
   });
 
+  it("is the only content policy a page is sent, and API routes keep the fixed one (#205)", async () => {
+    const pagePolicy = (await fetch(BASE + "/terms")).headers.get("content-security-policy") ?? "";
+    expect(pagePolicy.match(/frame-ancestors/g)).toHaveLength(1);
+    expect(pagePolicy.match(/script-src/g)).toHaveLength(1);
+    expect((await fetch(BASE + "/api/listing-view")).headers.get("content-security-policy")).toBe("frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+  });
+
   it("never repeats a nonce", async () => {
     const a = nonceOf((await fetch(BASE + "/")).headers);
     const b = nonceOf((await fetch(BASE + "/")).headers);

@@ -1,22 +1,27 @@
 import type { NextConfig } from "next";
 
-// Sent with every response (issue #191). The content policy here is the part that needs no per-page nonce: nobody may
-// frame the site (clickjacking the admin), plugins are off, and a planted <base> can't redirect links. Pages get the
-// full policy, with the script rules, from the middleware (src/lib/content-policy.ts, issue #201); this one remains for
-// API routes and files. Static files get the same headers from public/_headers, since Cloudflare serves those directly.
+// Sent with every response (issue #191). Static files get the same from public/_headers, since Cloudflare serves those
+// directly.
 const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), browsing-topics=()" },
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
 ];
+
+// The content policy for pages comes from the middleware, with a nonce per request (src/lib/content-policy.ts, issue
+// #201). It must not be set here for those paths as well: on Cloudflare a header from this file replaces the
+// middleware's, which left the script rules out (issue #205). API routes, which the middleware skips, get the fixed part.
+const apiPolicy = { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" };
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/api/:path*", headers: [apiPolicy] },
+    ];
   },
   // Lets a production build run alongside the dev server without sharing a build folder.
   distDir: process.env.NEXT_DIST_DIR || ".next",
