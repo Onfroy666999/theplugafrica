@@ -25,6 +25,12 @@ model Admin {
   // Sessions signed before this moment stop working (set when the password changes).
   sessionsSince DateTime           @default(now())
   lastSignInAt  DateTime?
+  // Two-step sign-in (#201): the authenticator key (encrypted), on from totpEnabledAt, the last time step a code was
+  // used for (a code works once), and the hashes of the unused recovery codes.
+  totpSecret    String?
+  totpEnabledAt DateTime?
+  totpLastStep  Int?
+  recoveryCodes String[]           @default([])
   createdAt     DateTime           @default(now())
   invitesSent   Invite[]           @relation("InvitedBy")
   activity      AuditLog[]

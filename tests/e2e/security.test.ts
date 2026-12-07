@@ -26,6 +26,33 @@ describe("security headers", () => {
   });
 });
 
+describe("script policy (#201)", () => {
+  const nonceOf = (h: Headers) => h.get("content-security-policy")?.match(/script-src 'self' 'nonce-([A-Za-z0-9+/=]+)' https:\/\/challenges\.cloudflare\.com(;|$)/)?.[1];
+
+  it("gives every page its own nonce, carried by each inline script", async () => {
+    // Includes pages that used to be built ahead of time: a nonce needs them rendered per request.
+    for (const path of ["/", "/contact", "/terms", "/admin/login", "/account/sign-in", "/explore", `/no-such-page-${tag}`]) {
+      const res = await fetch(BASE + path, { redirect: "manual" });
+      const nonce = nonceOf(res.headers);
+      expect(nonce, path).toBeTruthy();
+      const html = await res.text();
+      const scripts = html.match(/<script\b[^>]*>/g) ?? [];
+      expect(scripts.length, path).toBeGreaterThan(3);
+      // Data blocks (structured data for search engines) aren't run, so they need no nonce.
+      for (const tagHtml of scripts) if (!tagHtml.includes("application/ld+json")) expect(tagHtml, path).toContain(`nonce="${nonce}"`);
+      expect(res.headers.get("content-security-policy"), path).not.toContain("unsafe-inline");
+      expect(res.headers.get("content-security-policy"), path).not.toContain("unsafe-eval");
+    }
+  });
+
+  it("never repeats a nonce", async () => {
+    const a = nonceOf((await fetch(BASE + "/")).headers);
+    const b = nonceOf((await fetch(BASE + "/")).headers);
+    expect(a).toBeTruthy();
+    expect(a).not.toBe(b);
+  });
+});
+
 describe("admin sign-out", () => {
   it("ends the session on the server, so a copied cookie stops working", async () => {
     // Its own account: signing out ends that account's sessions everywhere, and other tests share the seeded owner.

@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 
-// Sent with every response (issue #191). The content policy is the part that needs no per-page nonce: nobody may frame
-// the site (clickjacking the admin), plugins are off, and a planted <base> can't redirect links. A full script policy
-// is a later step. Static files get the same headers from public/_headers, since Cloudflare serves those directly.
+// Sent with every response (issue #191). The content policy here is the part that needs no per-page nonce: nobody may
+// frame the site (clickjacking the admin), plugins are off, and a planted <base> can't redirect links. Pages get the
+// full policy, with the script rules, from the middleware (src/lib/content-policy.ts, issue #201); this one remains for
+// API routes and files. Static files get the same headers from public/_headers, since Cloudflare serves those directly.
 const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
   { key: "X-Content-Type-Options", value: "nosniff" },

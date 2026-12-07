@@ -15,6 +15,7 @@ import { notifyBusinessVerified, notifyTeam } from "@/lib/notify";
 import { db } from "@/lib/db";
 import { clear, hit, unhit, visitorId } from "@/lib/protect";
 import { storePhotos } from "@/lib/photo-upload";
+import { claimSecondStep } from "@/lib/two-step";
 import { deleteFromStorage, isAllowedPhoto, listStorageFiles, storageEnabled } from "@/lib/storage";
 import { AVAILABILITY, type Availability } from "@/lib/availability";
 import { CATS, LISTING_CATS, getCat, listsBusinesses } from "@/lib/directory";
@@ -35,8 +36,12 @@ const EMAIL_MAX = 20;
 // discarded string: hashing one at runtime cost a second slow bcrypt run in every new Worker instance (issue #65).
 const DUMMY_HASH = "$2b$12$maf4o8ehDUChsltPClrNCOw/UF/hbJTA.ucl2JXvmNRl7J5APlC4u";
 
-/** Signs in. Returns { ok: true } and the browser then opens the admin, or an error to show (issue #65). */
-export async function login(_: unknown, fd: FormData): Promise<{ ok: true } | { ok?: false; error: string; email: string }> {
+/**
+ * Signs in. Returns { ok: true } and the browser then opens the admin, or an error to show (issue #65). An account with
+ * two-step sign-in on (issue #201) gets `step: "code"` after the right password: the form then sends the email, the
+ * password and the code together, so nothing is signed in or remembered between the two steps.
+ */
+export async function login(_: unknown, fd: FormData): Promise<{ ok: true } | { ok?: false; error?: string; email: string; step?: "code" }> {
   const email = String(fd.get("email") ?? "").toLowerCase().trim();
   const password = String(fd.get("password") ?? "");
   const key = `login:${email}:${await visitorId()}`;
@@ -56,6 +61,21 @@ export async function login(_: unknown, fd: FormData): Promise<{ ok: true } | { 
   const admin = email ? await db.admin.findUnique({ where: { email } }) : null;
   const ok = await bcrypt.compare(password, admin?.passwordHash ?? DUMMY_HASH);
   if (!admin || !ok) return { error: "That email and password don't match.", email };
+  if (admin.totpEnabledAt) {
+    const code = String(fd.get("code") ?? "").trim();
+    if (!code) {
+      // The password was right and no code has been guessed yet: this request doesn't count as an attempt.
+      await Promise.all([unhit(key), unhit(emailKey)]);
+      return { step: "code", email };
+    }
+    // A wrong code stays counted like a wrong password, so codes can't be guessed in bulk either.
+    const used = await claimSecondStep(admin, code);
+    if (!used) return { step: "code", error: "That code isn't right, or has been used already. Wait for the next one and try again.", email };
+    if (used === "recovery") {
+      const left = admin.recoveryCodes.length - 1;
+      await audit(admin, "auth.recovery_code", `Signed in with a recovery code (${left} left)`, { type: "admin", id: admin.id });
+    }
+  }
   // Signed in: this visitor starts afresh, and this attempt comes off the account's count, so only wrong passwords add
   // up there (Kenneth signing in on several devices never pauses his own account).
   await Promise.all([clear(key), unhit(emailKey)]);

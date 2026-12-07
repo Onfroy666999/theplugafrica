@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { emailEnabled } from "@/lib/email";
 import { createInvite, emailInvite, findInvite } from "@/lib/invites";
 import { aRole, isRole, roleLabel, type Role } from "@/lib/roles";
+import { TWO_STEP_OFF } from "@/lib/two-step";
 
 // Team accounts (issue #18): owners invite people, change roles, send password links and remove accounts.
 
@@ -102,6 +103,20 @@ export async function removeMember(adminId: string): Promise<Result> {
   });
   if (!removed) return { ok: false, error: NEEDS_OWNER };
   await audit(me, "team.remove", `Removed ${a.name} (${a.email}, ${roleLabel(a.role).toLowerCase()})`, { type: "admin", id: a.id });
+  revalidatePath("/admin/team");
+  return { ok: true };
+}
+
+/** For a team member who lost their phone and recovery codes (issue #201): an owner turns their two-step sign-in off. */
+export async function resetTwoStep(adminId: string): Promise<Result> {
+  const me = await requireAdmin("team");
+  if (adminId === me.id) return { ok: false, error: "Turn your own two-step sign-in off in My account." };
+  const a = await db.admin.findUnique({ where: { id: adminId }, select: { id: true, name: true, totpEnabledAt: true } });
+  if (!a) return { ok: false, error: "That account no longer exists." };
+  if (!a.totpEnabledAt) return { ok: true };
+  // Their open sessions end too: if the phone was stolen rather than lost, nothing stays signed in.
+  await db.admin.update({ where: { id: a.id }, data: { ...TWO_STEP_OFF, sessionsSince: new Date() } });
+  await audit(me, "team.two_step_off", `Turned off two-step sign-in for ${a.name}`, { type: "admin", id: a.id });
   revalidatePath("/admin/team");
   return { ok: true };
 }
