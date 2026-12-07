@@ -21,37 +21,32 @@ export type ExtrasData = {
   fields: DetailField[];
   details: Details;
   practical: { hours: Hours; payments: string[]; areas: string; sinceYear: string };
-  /** Items for sale (issue #183), when the business sells a kind of item (cars: the Vehicles for sale service). */
-  sale?: { kind: string; items: SaleItemView[] } | null;
+  /** Items for sale (issues #183, #187): one entry per kind the business sells (cars: the Vehicles for sale service). */
+  sale?: { kind: string; items: SaleItemView[] }[];
 };
 
-type TabKey = "prices" | "sale" | "details" | "practical";
+type TabKey = "prices" | "details" | "practical" | `sale:${string}`;
 
 export function ListingExtras({ data, save, readOnly = false }: { data: ExtrasData; save: { prices: Saver; details: Saver; practical: Saver; items?: ItemActions }; readOnly?: boolean }) {
-  const sale = data.sale && save.items ? data.sale : null;
-  const TABS: { key: TabKey; label: string }[] = [
-    { key: "prices", label: "Price list" },
-    ...(sale ? [{ key: "sale" as const, label: itemKind(sale.kind)?.title ?? "For sale" }] : []),
-    { key: "details", label: "About the business" },
-    { key: "practical", label: "Hours & payment" },
+  const sale = save.items ? (data.sale ?? []) : [];
+  const TABS: { key: TabKey; label: string; count: number | null }[] = [
+    { key: "prices", label: "Price list", count: data.items.length },
+    ...sale.map((s) => ({ key: `sale:${s.kind}` as const, label: itemKind(s.kind)?.title ?? "For sale", count: s.items.filter((i) => i.status !== "sold").length })),
+    { key: "details", label: "About the business", count: Object.keys(data.details).length },
+    { key: "practical", label: "Hours & payment", count: null },
   ];
-  // A dealer comes here mostly for its cars.
-  const [tab, setTab] = useState<TabKey>(sale ? "sale" : "prices");
+  // A seller comes here mostly for its items.
+  const [tab, setTab] = useState<TabKey>(sale.length ? `sale:${sale[0].kind}` : "prices");
   const id = useId();
   const reduce = useReducedMotion();
-  const count: Record<TabKey, number | null> = {
-    prices: data.items.length,
-    sale: sale ? sale.items.filter((i) => i.status !== "sold").length : null,
-    details: Object.keys(data.details).length,
-    practical: null,
-  };
+  const selling = sale.find((s) => `sale:${s.kind}` === tab);
 
   return (
     <div className="space-y-5">
       <div role="tablist" aria-label="Prices and details" className="flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((t) => {
           const on = t.key === tab;
-          const n = count[t.key];
+          const n = t.count;
           return (
             <button
               key={t.key}
@@ -70,7 +65,7 @@ export function ListingExtras({ data, save, readOnly = false }: { data: ExtrasDa
       </div>
       <div role="tabpanel">
         {tab === "prices" && <PriceListEditor initial={data.items} save={save.prices} readOnly={readOnly} />}
-        {tab === "sale" && sale && <ItemsEditor kind={sale.kind} items={sale.items} actions={save.items!} readOnly={readOnly} />}
+        {selling && <ItemsEditor key={selling.kind} kind={selling.kind} items={selling.items} actions={save.items!} readOnly={readOnly} />}
         {tab === "details" && <DetailsEditor fields={data.fields} initial={data.details} save={save.details} readOnly={readOnly} />}
         {tab === "practical" && <PracticalEditor initial={data.practical} save={save.practical} readOnly={readOnly} />}
       </div>

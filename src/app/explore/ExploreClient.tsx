@@ -7,11 +7,10 @@ import { ListingCard } from "@/components/market/ListingCard";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Select } from "@/components/ui/Select";
-import { PageSheet, SheetClose } from "@/components/ui/Sheet";
 import { CATS, LISTING_CATS, type CatKey } from "@/lib/directory";
 import { CITIES, type CardListing } from "@/lib/listings";
 import { facetCounts, priceBuckets, searchListings, type SearchFilters } from "@/lib/search";
-import { ActiveFilters, EMPTY_FILTERS, FilterPanel, activeCount, type FilterState } from "./Filters";
+import { ActiveFilters, EMPTY_FILTERS, FilterPanel, FiltersButton, RefineSheet, activeCount, type FilterState } from "./Filters";
 
 const SORT_OPTIONS = [
   { value: "relevant", label: "Most relevant" },
@@ -134,16 +133,7 @@ export function ExploreClient({
               onChange={setSort}
             />
           </div>
-          <button
-            type="button"
-            onClick={() => setSheet(true)}
-            className={`press flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-[14px] font-medium lg:hidden ${nActive ? "border-navy bg-navy text-white" : "border-navy/15 bg-white text-navy hover:border-navy/35"}`}
-          >
-            <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" aria-hidden="true">
-              <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6" />
-            </svg>
-            Filters{nActive ? ` · ${nActive}` : ""}
-          </button>
+          <FiltersButton active={nActive} onClick={() => setSheet(true)} />
         </div>
       </div>
 
@@ -209,37 +199,9 @@ export function ExploreClient({
       </div>
 
       {/* Phones (#178, canvas board P): the filters as a full-screen Refine page with a live count. */}
-      <PageSheet open={sheet} onOpenChange={setSheet} title="Filters">
-        <header className="flex h-[60px] shrink-0 items-center justify-between border-b border-navy/[0.08] px-3">
-          <SheetClose aria-label="Close filters" className="press flex h-11 w-11 items-center justify-center rounded-full hover:bg-navy/[0.05]">
-            <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
-              <path fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" d="M6 6l12 12M18 6 6 18" />
-            </svg>
-          </SheetClose>
-          <p className="font-heading text-[17px] font-bold text-navy">Filters</p>
-          <button type="button" onClick={() => setFilters(EMPTY_FILTERS)} className="press h-11 px-3 text-[14.5px] font-semibold text-navy underline underline-offset-4">
-            Reset
-          </button>
-        </header>
-        <div className="flex-1 overflow-y-auto px-5 pt-5 pb-8">
-          <p className="font-heading text-[30px] leading-tight font-extrabold tracking-[-0.03em] text-navy">
-            {results.length} {results.length === 1 ? "result" : "results"}
-          </p>
-          <p className="mt-1 mb-7 text-[14.5px] text-navy/60">
-            {catName ?? "All categories"}
-            {city ? ` in ${city}` : ""}
-          </p>
-          <FilterPanel cat={cat} state={filters} onChange={setFilters} counts={side.counts} prices={side.prices} buckets={side.buckets} sellers={side.sellers} stacked />
-        </div>
-        <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-navy/[0.08] bg-white px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <button type="button" onClick={() => setFilters(EMPTY_FILTERS)} className="press h-12 text-[15px] font-semibold text-navy underline underline-offset-4">
-            Clear all
-          </button>
-          <Button size="lg" onClick={() => setSheet(false)}>
-            Show {results.length} {results.length === 1 ? "result" : "results"}
-          </Button>
-        </footer>
-      </PageSheet>
+      <RefineSheet open={sheet} onOpenChange={setSheet} count={results.length} noun={["result", "results"]} context={`${catName ?? "All categories"}${city ? ` in ${city}` : ""}`} onReset={() => setFilters(EMPTY_FILTERS)}>
+        <FilterPanel cat={cat} state={filters} onChange={setFilters} counts={side.counts} prices={side.prices} buckets={side.buckets} sellers={side.sellers} stacked />
+      </RefineSheet>
     </div>
   );
 }

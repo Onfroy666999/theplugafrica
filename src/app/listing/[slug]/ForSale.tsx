@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { ItemCard } from "@/components/market/ItemCard";
 import { Select } from "@/components/ui/Select";
-import { ITEM_SORTS, applyQuick, itemKind, quickFilters, sortItems, type SaleItemView } from "@/lib/sale-items";
+import { applyQuick, itemKind, quickFilters, sortItems, sortsFor, type SaleItemView } from "@/lib/sale-items";
 
 const SHOWN = 6;
 
@@ -22,14 +22,14 @@ export function ForSale({ slug, kind, items }: { slug: string; kind: string; ite
   };
 
   return (
-    <section aria-labelledby="for-sale">
+    <section aria-labelledby={`for-sale-${kind}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="for-sale" className="font-heading text-[22px] font-bold text-navy md:text-[24px]">
+        <h2 id={`for-sale-${kind}`} className="font-heading text-[22px] font-bold text-navy md:text-[24px]">
           {k.title} <span className="font-semibold text-navy/45">{items.length}</span>
         </h2>
         {items.length > 1 && (
           <div className="w-[180px]">
-            <Select label="Sort" variant="pill" options={ITEM_SORTS} value={sort} onChange={setSort} />
+            <Select label="Sort" variant="pill" options={sortsFor(kind)} value={sort} onChange={setSort} />
           </div>
         )}
       </div>

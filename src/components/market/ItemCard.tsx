@@ -1,10 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ghs } from "@/lib/prices";
-import { arrivalLabel, itemBadges, itemSpecs, type SaleItemView } from "@/lib/sale-items";
+import { arrivalLabel, itemBadges, itemSpecs, type ItemHit, type SaleItemView } from "@/lib/sale-items";
+import { Shield } from "./Icons";
 
-/** One item for sale (issue #183, canvas board J): photo with its condition, price, title, specs and papers. */
-export function ItemCard({ i, href, compact = false, priority = false }: { i: SaleItemView; href: string; compact?: boolean; priority?: boolean }) {
+/**
+ * One item for sale (issue #183, canvas board J): photo with its condition, price, title, specs and papers.
+ * `seller`: where items from many sellers are listed together (#187), who sells it and where.
+ */
+export function ItemCard({ i, href, compact = false, priority = false, seller }: { i: SaleItemView; href: string; compact?: boolean; priority?: boolean; seller?: ItemHit["seller"] }) {
   const arriving = arrivalLabel(i);
   const badges = itemBadges(i);
   return (
@@ -48,6 +52,14 @@ export function ItemCard({ i, href, compact = false, priority = false }: { i: Sa
               </p>
             )}
           </>
+        )}
+        {seller && (
+          <p className="mt-2.5 flex items-center gap-1.5 text-[13px] text-navy/60">
+            {seller.status === "verified" && <Shield className="h-4 w-4 shrink-0 text-ok" />}
+            <span className="truncate">
+              <span className={seller.status === "verified" ? "font-semibold text-ok" : "font-medium text-navy/75"}>{seller.name}</span> · {seller.area}, {seller.city}
+            </span>
+          </p>
         )}
       </div>
     </Link>

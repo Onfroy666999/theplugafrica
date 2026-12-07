@@ -5,7 +5,9 @@ import { Segmented } from "@/components/ui/Segmented";
 import { Toggle } from "@/components/ui/Switch";
 import { fieldsFor, type DetailField } from "@/lib/category-details";
 import { ghsShort } from "@/lib/prices";
-import { NUMBER_STEPS, type FacetCounts, type Facets, type PriceBucket } from "@/lib/search";
+import { stepsOf, type FacetCounts, type Facets, type PriceBucket } from "@/lib/search";
+import { Button } from "@/components/ui/Button";
+import { PageSheet, SheetClose } from "@/components/ui/Sheet";
 
 // Search filters (issue #178, canvas boards M and P): one panel for the desktop sidebar and the phone Refine page.
 // Who's selling first (the filter that protects people most), then price, then the category's own questions.
@@ -145,14 +147,14 @@ function PriceFilter({ prices, buckets, min, max, onChange }: { prices: number[]
   );
 }
 
-function FieldFilter({ f, value, counts, onChange }: { f: DetailField; value: Facets[string] | undefined; counts: Record<string, number> | undefined; onChange: (v: Facets[string] | undefined) => void }) {
+function FieldFilter({ f, value, counts, onChange, noun }: { f: DetailField; value: Facets[string] | undefined; counts: Record<string, number> | undefined; onChange: (v: Facets[string] | undefined) => void; noun: [string, string] }) {
   if (f.kind === "yesno") {
     const on = value === true;
     return (
       <div className="flex min-h-[56px] items-center justify-between gap-4">
         <span className="min-w-0">
           <span className="block text-[15px] font-medium text-navy">{f.yes ?? f.label}</span>
-          <span className="mt-0.5 block text-[12.5px] text-navy/55">{counts?.yes ?? 0} businesses</span>
+          <span className="mt-0.5 block text-[12.5px] text-navy/55">{counts?.yes ?? 0} {counts?.yes === 1 ? noun[0] : noun[1]}</span>
         </span>
         <Toggle label={f.yes ?? f.label} checked={on} onChange={(v) => onChange(v ? true : undefined)} />
       </div>
@@ -160,7 +162,7 @@ function FieldFilter({ f, value, counts, onChange }: { f: DetailField; value: Fa
   }
   if (f.kind === "number") {
     const v = typeof value === "number" ? String(value) : "";
-    const steps = NUMBER_STEPS.filter((s) => counts?.[String(s)] || String(s) === v);
+    const steps = stepsOf(f).filter((s) => counts?.[String(s)] || String(s) === v);
     return (
       <div>
         <SectionTitle>{f.label}</SectionTitle>
@@ -207,7 +209,13 @@ export function FilterPanel({
   buckets,
   sellers,
   stacked,
+  fields: given,
+  noun = ["business", "businesses"],
 }: {
+  /** The questions to filter by, when they aren't a category's (items for sale, #187). */
+  fields?: DetailField[];
+  /** What's being counted, for the yes/no rows: "businesses", "cars", "items". */
+  noun?: [string, string];
   cat: string | null;
   state: FilterState;
   onChange: (s: FilterState) => void;
@@ -217,7 +225,7 @@ export function FilterPanel({
   sellers: { verified: number; all: number };
   stacked: boolean;
 }) {
-  const fields = cat ? fieldsFor(cat).filter((f) => f.filter && (counts[f.key] || state.facets[f.key] !== undefined)) : [];
+  const fields = (given ?? (cat ? fieldsFor(cat) : [])).filter((f) => f.filter && (counts[f.key] || state.facets[f.key] !== undefined));
   const toggles = fields.filter((f) => f.kind === "yesno");
   const rest = fields.filter((f) => f.kind !== "yesno");
   const setFacet = (key: string, v: Facets[string] | undefined) => {
@@ -246,7 +254,7 @@ export function FilterPanel({
       {rest.map((f) => (
         <div key={f.key} className="space-y-7">
           {rule}
-          <FieldFilter f={f} value={state.facets[f.key]} counts={counts[f.key]} onChange={(v) => setFacet(f.key, v)} />
+          <FieldFilter f={f} value={state.facets[f.key]} counts={counts[f.key]} onChange={(v) => setFacet(f.key, v)} noun={noun} />
         </div>
       ))}
       {toggles.length > 0 && (
@@ -256,7 +264,7 @@ export function FilterPanel({
             <SectionTitle>More</SectionTitle>
             <div className="divide-y divide-navy/[0.08]">
               {toggles.map((f) => (
-                <FieldFilter key={f.key} f={f} value={state.facets[f.key]} counts={counts[f.key]} onChange={(v) => setFacet(f.key, v)} />
+                <FieldFilter key={f.key} f={f} value={state.facets[f.key]} counts={counts[f.key]} onChange={(v) => setFacet(f.key, v)} noun={noun} />
               ))}
             </div>
           </section>
@@ -267,7 +275,7 @@ export function FilterPanel({
 }
 
 /** The filters in use, as chips to remove one at a time. */
-export function ActiveFilters({ cat, state, onChange }: { cat: string | null; state: FilterState; onChange: (s: FilterState) => void }) {
+export function ActiveFilters({ cat, state, onChange, fields: given }: { cat: string | null; state: FilterState; onChange: (s: FilterState) => void; fields?: DetailField[] }) {
   const chips: { label: string; clear: () => void }[] = [];
   if (state.verifiedOnly) chips.push({ label: "Verified sellers", clear: () => onChange({ ...state, verifiedOnly: false }) });
   if (state.priceMin != null || state.priceMax != null)
@@ -275,7 +283,7 @@ export function ActiveFilters({ cat, state, onChange }: { cat: string | null; st
       label: state.priceMin == null ? `Up to ${ghsShort(state.priceMax!)}` : state.priceMax == null ? `${ghsShort(state.priceMin)} and up` : `${ghsShort(state.priceMin)} to ${ghsShort(state.priceMax)}`,
       clear: () => onChange({ ...state, priceMin: null, priceMax: null }),
     });
-  const fields = cat ? fieldsFor(cat) : [];
+  const fields = given ?? (cat ? fieldsFor(cat) : []);
   for (const [key, v] of Object.entries(state.facets)) {
     const f = fields.find((x) => x.key === key);
     if (!f) continue;
@@ -287,7 +295,7 @@ export function ActiveFilters({ cat, state, onChange }: { cat: string | null; st
     };
     if (Array.isArray(v)) v.forEach((o) => chips.push({ label: o, clear: () => drop(v.filter((x) => x !== o)) }));
     else if (v === true) chips.push({ label: f.kind === "yesno" ? (f.yes ?? f.label) : f.label, clear: () => drop() });
-    else chips.push({ label: `${v}+ ${f.label.toLowerCase()}`, clear: () => drop() });
+    else chips.push({ label: f.kind === "number" && f.stepSuffix ? `${v} ${f.stepSuffix}` : `${v}+ ${f.label.toLowerCase()}`, clear: () => drop() });
   }
   if (!chips.length) return null;
   return (
@@ -304,5 +312,53 @@ export function ActiveFilters({ cat, state, onChange }: { cat: string | null; st
         Clear all
       </button>
     </div>
+  );
+}
+
+/**
+ * Phones (#178, canvas board P): the filters as a full-screen page with a live count. Shared by Explore and the search
+ * across items for sale (#187).
+ */
+export function RefineSheet({ open, onOpenChange, count, noun, context, onReset, children }: { open: boolean; onOpenChange: (o: boolean) => void; count: number; noun: [string, string]; context: string; onReset: () => void; children: React.ReactNode }) {
+  const what = `${count} ${count === 1 ? noun[0] : noun[1]}`;
+  return (
+    <PageSheet open={open} onOpenChange={onOpenChange} title="Filters">
+      <header className="flex h-[60px] shrink-0 items-center justify-between border-b border-navy/[0.08] px-3">
+        <SheetClose aria-label="Close filters" className="press flex h-11 w-11 items-center justify-center rounded-full hover:bg-navy/[0.05]">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+            <path fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </SheetClose>
+        <p className="font-heading text-[17px] font-bold text-navy">Filters</p>
+        <button type="button" onClick={onReset} className="press h-11 px-3 text-[14.5px] font-semibold text-navy underline underline-offset-4">
+          Reset
+        </button>
+      </header>
+      <div className="flex-1 overflow-y-auto px-5 pt-5 pb-8">
+        <p className="font-heading text-[30px] leading-tight font-extrabold tracking-[-0.03em] text-navy">{what}</p>
+        <p className="mt-1 mb-7 text-[14.5px] text-navy/60">{context}</p>
+        {children}
+      </div>
+      <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-navy/[0.08] bg-white px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <button type="button" onClick={onReset} className="press h-12 text-[15px] font-semibold text-navy underline underline-offset-4">
+          Clear all
+        </button>
+        <Button size="lg" onClick={() => onOpenChange(false)}>
+          Show {what}
+        </Button>
+      </footer>
+    </PageSheet>
+  );
+}
+
+/** The "Filters · 2" pill that opens the sheet on phones. */
+export function FiltersButton({ active, onClick }: { active: number; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={`press flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-[14px] font-medium lg:hidden ${active ? "border-navy bg-navy text-white" : "border-navy/15 bg-white text-navy hover:border-navy/35"}`}>
+      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" aria-hidden="true">
+        <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6" />
+      </svg>
+      Filters{active ? ` · ${active}` : ""}
+    </button>
   );
 }

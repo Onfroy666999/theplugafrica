@@ -8,7 +8,8 @@ import { CATEGORY_CONTENT } from "@/lib/content";
 import type { ServiceCard } from "@/lib/data";
 import { toCardListing, type Listing } from "@/lib/listings";
 import { citySlug } from "@/lib/site";
-import { ExploreClient } from "../../ExploreClient";
+import type { ItemHit } from "@/lib/sale-items";
+import { ServiceBrowse } from "./ServiceBrowse";
 
 /** A service page, optionally narrowed to one city (issues #26 and #13). */
 export function ServiceView({
@@ -18,7 +19,12 @@ export function ServiceView({
   siblings,
   cities,
   city,
+  items = [],
+  itemKind = null,
 }: {
+  /** Items for sale under this service, from every seller (issue #187), and their kind. */
+  items?: ItemHit[];
+  itemKind?: string | null;
   cat: { key: string; name: string };
   svc: ServiceCard;
   /** Businesses to show (already narrowed to `city` when given). */
@@ -84,7 +90,7 @@ export function ServiceView({
 
         <div className="mt-8">
           {listings.length ? (
-            <ExploreClient listings={listings.map(toCardListing)} embedded lockCity={cities.length > 0} />
+            <ServiceBrowse kind={itemKind} items={items} listings={listings.map(toCardListing)} lockCity={cities.length > 0} place={city} />
           ) : (
             <div className="rounded-panel bg-cream p-10 text-center">
               <p className="font-heading text-[20px] font-bold text-navy">

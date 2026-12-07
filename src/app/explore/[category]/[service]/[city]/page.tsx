@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { itemKindForService } from "@/lib/sale-items";
+import { getServiceItems } from "@/lib/sale-items-server";
 import { notFound } from "next/navigation";
 import { getCategoryServices, getService, getServiceListings } from "@/lib/data";
 import { getCat, listedOn, listsBusinesses } from "@/lib/directory";
@@ -38,5 +40,7 @@ export default async function ServiceCityPage({ params }: Props) {
   const d = await load(await params);
   if (!d) notFound();
   const cities = CITIES.filter((c) => d.all.some((l) => l.city === c));
-  return <ServiceView cat={d.cat} svc={d.svc} listings={d.listings} siblings={d.siblings} cities={cities} city={d.city} />;
+  const kind = itemKindForService(d.svc.slug);
+  const items = kind ? await getServiceItems(d.cat.key, d.svc.slug, d.city) : [];
+  return <ServiceView cat={d.cat} svc={d.svc} listings={d.listings} siblings={d.siblings} cities={cities} city={d.city} items={items} itemKind={kind?.key ?? null} />;
 }

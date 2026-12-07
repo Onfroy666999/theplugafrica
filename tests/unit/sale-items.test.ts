@@ -1,6 +1,6 @@
 // Items for sale (issue #183): titles, the facts and badges a car shows, quick filters with counts and sorting.
 import { describe, expect, it } from "vitest";
-import { applyQuick, forSaleHeadline, itemBadges, itemFacts, itemKindFor, itemSpecs, itemTitle, quickFilters, sortItems, type SaleItemView } from "@/lib/sale-items";
+import { applyQuick, forSaleHeadline, itemBadges, itemFacts, itemKindsFor, itemSpecs, itemTitle, quickFilters, sortItems, type SaleItemView } from "@/lib/sale-items";
 
 const car = (id: string, price: number, d: Record<string, unknown>, createdAt = "2026-12-01T10:00:00Z"): SaleItemView => ({
   id,
@@ -24,8 +24,9 @@ const cars = [
 
 describe("cars", () => {
   it("are sold by businesses that offer Vehicles for sale", () => {
-    expect(itemKindFor(["phones-electronics", "vehicles"])?.key).toBe("car");
-    expect(itemKindFor(["phones-electronics"])).toBeNull();
+    expect(itemKindsFor(["phones-electronics", "vehicles"]).map((k) => k.key)).toEqual(["car", "phone"]);
+    expect(itemKindsFor(["furniture-home"]).map((k) => k.key)).toEqual(["furniture"]);
+    expect(itemKindsFor(["clothing-fashion"])).toEqual([]);
   });
 
   it("take their title from year, make and model", () => {
@@ -50,6 +51,7 @@ describe("a dealer's quick filters", () => {
       ["Foreign used", 2],
       ["Local used", 1],
       ["Automatic", 2],
+      ["Manual", 1],
       ["Registered", 2],
       ["Exchange possible", 1],
     ]);
@@ -57,8 +59,8 @@ describe("a dealer's quick filters", () => {
 
   it("treat conditions as alternatives and the rest as all required", () => {
     const f = quickFilters("car", cars);
-    expect(applyQuick(cars, f, ["c:Foreign used", "c:Local used"]).map((c) => c.id)).toEqual(["bmw", "corolla", "crv"]);
-    expect(applyQuick(cars, f, ["c:Foreign used", "auto"]).map((c) => c.id)).toEqual(["bmw"]);
+    expect(applyQuick(cars, f, ["condition:Foreign used", "condition:Local used"]).map((c) => c.id)).toEqual(["bmw", "corolla", "crv"]);
+    expect(applyQuick(cars, f, ["condition:Foreign used", "transmission:Automatic"]).map((c) => c.id)).toEqual(["bmw"]);
   });
 
   it("sort by price, year, mileage (unknown last) and newest", () => {
@@ -69,7 +71,28 @@ describe("a dealer's quick filters", () => {
   });
 
   it("headline the count and lowest price", () => {
+    expect(forSaleHeadline("mixed", 5, 90_000)).toBe("5 items from GH₵ 900");
     expect(forSaleHeadline("car", 12, 14_800_000)).toBe("12 cars from GH₵ 148,000");
     expect(forSaleHeadline("car", 1, 14_800_000)).toBe("1 car: GH₵ 148,000");
+  });
+});
+
+describe("phones and furniture (#187)", () => {
+  const phone = { kind: "phone", details: { type: "Phone", condition: "Foreign used", brand: "Apple", model: "iPhone 13 Pro", storage: "256GB", colour: "Graphite", boxed: true, delivery: true } as never };
+  const sofa = { kind: "furniture", details: { name: "3-seater leather sofa", type: "Sofa", condition: "Made to order", material: "Leather", size: "210 cm", assembly: true } as never };
+
+  it("take their titles from their own answers", () => {
+    expect(itemTitle("phone", phone.details)).toBe("Apple iPhone 13 Pro 256GB");
+    expect(itemTitle("phone", { brand: "Other", model: "Nothing Phone 2" })).toBe("Nothing Phone 2");
+    expect(itemTitle("furniture", sofa.details)).toBe("3-seater leather sofa");
+  });
+
+  it("show their own specs, tags and facts", () => {
+    expect(itemSpecs(phone)).toEqual(["Phone", "Graphite"]);
+    expect(itemBadges(phone).map((b) => b.label)).toEqual(["Delivers", "In its box"]);
+    expect(itemSpecs(sofa)).toEqual(["Leather", "210 cm"]);
+    expect(itemBadges(sofa).map((b) => b.label)).toEqual(["Assembly included"]);
+    expect(Object.fromEntries(itemFacts(sofa))).toMatchObject({ Type: "Sofa", Condition: "Made to order", Delivery: "No", Assembly: "Yes" });
+    expect(Object.fromEntries(itemFacts(sofa))).not.toHaveProperty("What it is");
   });
 });

@@ -86,10 +86,12 @@ async function withForSale(ls: Listing[]): Promise<Listing[]> {
     _min: { pricePesewas: true },
   });
   for (const l of ls) {
-    const r = rows.find((x) => x.businessId === l.id);
-    if (!r?._min.pricePesewas) continue;
-    l.forSale = { kind: r.kind, count: r._count._all, fromPesewas: r._min.pricePesewas };
-    l.from ??= { pesewas: r._min.pricePesewas, unit: "from" };
+    const mine = rows.filter((x) => x.businessId === l.id && x._min.pricePesewas);
+    if (!mine.length) continue;
+    const from = Math.min(...mine.map((r) => r._min.pricePesewas!));
+    // A business selling several kinds (cars and phones, say) reads as "items" (#187).
+    l.forSale = { kind: mine.length === 1 ? mine[0].kind : "mixed", count: mine.reduce((n, r) => n + r._count._all, 0), fromPesewas: from };
+    l.from ??= { pesewas: from, unit: "from" };
   }
   return ls;
 }

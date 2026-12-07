@@ -18,6 +18,11 @@ export type SearchFilters = {
   priceMin?: number | null;
   priceMax?: number | null;
   facets?: Facets;
+  /**
+   * The questions the facets answer, when they aren't the listing's category questions: searching items for sale
+   * (issue #187) passes the item kind's questions.
+   */
+  fields?: DetailField[];
 };
 
 type Searchable = Pick<Listing, "name" | "kind" | "area" | "blurb" | "cat" | "city" | "status" | "rating" | "reviewCount"> & {
@@ -40,7 +45,7 @@ function matchesFacet(f: DetailField | undefined, want: string[] | true | number
 }
 
 /** Listings matching the filters. Words are compared by root, so "cleaner" finds "cleaning" and "nanny" finds "nannies". */
-export function searchListings<T extends Searchable>(listings: T[], { q = "", cat, city, verifiedOnly, sort = "relevant", priceMin, priceMax, facets = {} }: SearchFilters): T[] {
+export function searchListings<T extends Searchable>(listings: T[], { q = "", cat, city, verifiedOnly, sort = "relevant", priceMin, priceMax, facets = {}, fields: given }: SearchFilters): T[] {
   const words = q
     .trim()
     .toLowerCase()
@@ -59,7 +64,7 @@ export function searchListings<T extends Searchable>(listings: T[], { q = "", ca
       if (p == null || (priceMin != null && p < priceMin) || (priceMax != null && p > priceMax)) return false;
     }
     if (active.length) {
-      const fields = fieldsFor(l.cat);
+      const fields = given ?? fieldsFor(l.cat);
       for (const [key, want] of active) if (!matchesFacet(fields.find((f) => f.key === key), want, l.facts?.[key])) return false;
     }
     return true;
@@ -83,6 +88,9 @@ export function searchListings<T extends Searchable>(listings: T[], { q = "", ca
 /** Numbers offered as "at least" choices for a number field (e.g. bedrooms 1+, 2+, 3+, 4+). */
 export const NUMBER_STEPS = [1, 2, 3, 4];
 
+/** A number question's own steps (a car's year: 2010, 2015 …), else the default. */
+export const stepsOf = (f: DetailField) => (f.kind === "number" && f.steps?.length ? f.steps : NUMBER_STEPS);
+
 export type FacetCounts = Record<string, Record<string, number>>;
 
 /**
@@ -91,8 +99,8 @@ export type FacetCounts = Record<string, Record<string, number>>;
  */
 export function facetCounts<T extends Searchable>(listings: T[], filters: SearchFilters, cat: string | null | undefined): FacetCounts {
   const out: FacetCounts = {};
-  if (!cat) return out;
-  for (const f of fieldsFor(cat).filter((x) => x.filter)) {
+  const fields = filters.fields ?? (cat ? fieldsFor(cat) : []);
+  for (const f of fields.filter((x) => x.filter)) {
     const rest = { ...(filters.facets ?? {}) };
     delete rest[f.key];
     const base = searchListings(listings, { ...filters, cat, facets: rest });
@@ -106,7 +114,7 @@ export function facetCounts<T extends Searchable>(listings: T[], filters: Search
       const n = base.filter((l) => l.facts?.[f.key] === true).length;
       if (n) counts.yes = n;
     } else if (f.kind === "number") {
-      for (const s of NUMBER_STEPS) {
+      for (const s of stepsOf(f)) {
         const n = base.filter((l) => matchesFacet(f, s, l.facts?.[f.key])).length;
         if (n) counts[String(s)] = n;
       }

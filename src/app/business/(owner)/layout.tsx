@@ -5,7 +5,7 @@ import { stopViewAs } from "@/app/admin/actions";
 import { businessBadges } from "@/lib/business-dashboard";
 import { requireOwner } from "@/lib/business-owner";
 import { find, BUSINESS_STATUS } from "@/lib/status";
-import { kindForBusiness } from "@/lib/sale-items-server";
+import { kindsForBusiness } from "@/lib/sale-items-server";
 
 export const metadata: Metadata = { title: "Your business — The Plug Africa", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -18,8 +18,8 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
   const { business, viewer } = await requireOwner("/business");
   const live = business.status === "verified";
   const listed = live || business.status === "in_review";
-  const [badges, sells] = await Promise.all([listed ? businessBadges(business.id) : { newLeads: 0, feesDue: 0, toConfirm: 0 }, kindForBusiness(business.id)]);
-  const pricesLabel = sells ? "Prices & items" : "Prices & details";
+  const [badges, sells] = await Promise.all([listed ? businessBadges(business.id) : { newLeads: 0, feesDue: 0, toConfirm: 0 }, kindsForBusiness(business.id)]);
+  const pricesLabel = sells.length ? "Prices & items" : "Prices & details";
   const nav: AccountNavItem[] = listed
     ? [
         { href: "/business", label: "Overview", group: "Business" },
