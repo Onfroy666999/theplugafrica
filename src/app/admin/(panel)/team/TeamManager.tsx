@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { Sheet, SheetTitle } from "@/components/ui/Sheet";
 import { ROLES, roleLabel } from "@/lib/roles";
-import { cancelInvite, changeRole, inviteMember, passwordLink, removeMember, type LinkResult } from "../../team-actions";
+import { cancelInvite, changeRole, inviteMember, passwordLink, removeMember, resetTwoStep, type LinkResult } from "../../team-actions";
 import { call } from "@/lib/call";
 import { Empty, Panel } from "../ui";
 
-type Member = { id: string; name: string; email: string; role: string; lastSignIn: string | null };
+type Member = { id: string; name: string; email: string; role: string; lastSignIn: string | null; twoStep: boolean };
 type Invite = { id: string; name: string; email: string; role: string; purpose: string; expires: string };
 type Shared = { name: string; purpose: "invite" | "reset"; url: string; emailed: boolean };
 
@@ -21,6 +21,7 @@ export function TeamManager({ meId, emailOn, inviteDays, members, invites }: { m
   const [inviting, setInviting] = useState(false);
   const [shared, setShared] = useState<Shared | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
+  const [resetting, setResetting] = useState<Member | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -59,7 +60,14 @@ export function TeamManager({ meId, emailOn, inviteDays, members, invites }: { m
                     {me && <span className="ml-2 text-[13px] font-medium text-navy/65">(you)</span>}
                   </p>
                   <p className="truncate text-[13px] text-navy/65">{m.email}</p>
-                  <p className="text-[12px] text-navy/65">{m.lastSignIn ? `Last signed in ${m.lastSignIn}` : "Hasn't signed in yet"}</p>
+                  <p className="text-[12px] text-navy/65">
+                    {m.lastSignIn ? `Last signed in ${m.lastSignIn}` : "Hasn't signed in yet"} · Two-step sign-in {m.twoStep ? "on" : "off"}
+                    {m.twoStep && !me && (
+                      <button type="button" onClick={() => { setError(null); setResetting(m); }} className="ml-2 font-semibold text-navy underline underline-offset-2">
+                        Turn off
+                      </button>
+                    )}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="min-w-0 flex-1 md:w-[150px] md:flex-none">
@@ -132,6 +140,29 @@ export function TeamManager({ meId, emailOn, inviteDays, members, invites }: { m
 
       <Sheet open={shared !== null} onOpenChange={(o) => !o && setShared(null)} title="Share the link">
         {shared && <ShareLink shared={shared} inviteDays={inviteDays} onDone={() => setShared(null)} />}
+      </Sheet>
+
+      <Sheet open={resetting !== null} onOpenChange={(o) => !o && setResetting(null)} title="Turn off two-step sign-in">
+        <SheetTitle className="pr-10 font-heading text-[22px] font-bold text-navy">Turn off two-step sign-in for {resetting?.name}?</SheetTitle>
+        <p className="mt-2 text-[14.5px] text-navy/65">For someone who lost their phone and recovery codes. Check it&apos;s really them asking first. They&apos;re signed out everywhere, sign in with only their password, and can turn it on again in My account.</p>
+        <div className="mt-6 grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={() => setResetting(null)}>Keep it on</Button>
+          <Button
+            variant="danger"
+            disabled={pending}
+            onClick={() =>
+              resetting &&
+              start(async () => {
+                const r = await call(resetTwoStep(resetting.id));
+                setResetting(null);
+                setError(r.ok ? null : r.error);
+              })
+            }
+          >
+            {pending && <Spinner />}
+            Turn off
+          </Button>
+        </div>
       </Sheet>
 
       <Sheet open={removing !== null} onOpenChange={(o) => !o && setRemoving(null)} title="Remove from the team">

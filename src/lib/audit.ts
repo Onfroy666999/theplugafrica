@@ -6,6 +6,7 @@ import { db } from "./db";
 
 export type AuditAction =
   | "auth.sign_in"
+  | "auth.recovery_code"
   | "business.create"
   | "business.update"
   | "business.status"
@@ -28,8 +29,12 @@ export type AuditAction =
   | "team.role"
   | "team.remove"
   | "team.join"
+  | "team.two_step_off"
   | "account.password"
   | "account.name"
+  | "account.two_step_on"
+  | "account.two_step_off"
+  | "account.recovery_codes"
   | "emergency.create"
   | "emergency.update"
   | "emergency.verify"

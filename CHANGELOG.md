@@ -4,6 +4,17 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-07
+
+### Security
+- **Two-step sign-in for the admin** (#201): each team member can turn it on in **My account**. After the password, sign-in asks for a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy, 1Password), so a stolen or guessed password is not enough.
+  - Setting it up shows a QR code to scan (or a key to type) and asks for a code to confirm; turning it on signs out your other devices.
+  - **Eight recovery codes**, shown once, each sign you in one time without your phone. You can make a new set, which cancels the old one.
+  - Each code works once, and wrong codes count toward the same sign-in limits as wrong passwords.
+  - Turning it off needs your password and a code. **Team** shows who has it on, and an owner can turn it off for someone who lost their phone and codes (they're signed out everywhere). For an owner locked out with no other owner, `npm run admin:password` offers to turn it off.
+  - The authenticator key is stored encrypted and recovery codes only as hashes. Turning it on, off, new recovery codes and sign-ins with a recovery code appear in the activity log.
+- **Script policy** (#201): every page now tells the browser to run only the site's own scripts (each page view gets a one-time nonce) and Cloudflare Turnstile's. A script injected into a page by an attacker is refused. Contact, Terms, Privacy and the business agreement are now rendered per request, which the nonce needs.
+
 ## [0.31.1] - 2026-12-07
 
 ### Changed

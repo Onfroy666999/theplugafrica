@@ -29,6 +29,11 @@ async function main() {
   if ((await ask("Repeat it: ", true)) !== pw) throw new Error("Passwords did not match.");
   await db.admin.update({ where: { id: admin.id }, data: { passwordHash: await bcrypt.hash(pw, 12), sessionsSince: new Date() } });
   console.log("Password changed. Every session is signed out; sign in again at /admin/login.");
+  // The way back in for an owner who lost their phone and recovery codes (issue #201).
+  if (admin.totpEnabledAt && /^y/i.test(await ask("Two-step sign-in is on for this account. Turn it off too? (y/N): "))) {
+    await db.admin.update({ where: { id: admin.id }, data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null, recoveryCodes: [] } });
+    console.log("Two-step sign-in is off. Turn it on again in Admin › My account.");
+  }
   await db.$disconnect();
 }
 
