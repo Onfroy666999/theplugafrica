@@ -4,6 +4,8 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-07
+
 ### Security
 - **Two-step sign-in for the admin** (#201): each team member can turn it on in **My account**. After the password, sign-in asks for a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy, 1Password), so a stolen or guessed password is not enough.
   - Setting it up shows a QR code to scan (or a key to type) and asks for a code to confirm; turning it on signs out your other devices.
