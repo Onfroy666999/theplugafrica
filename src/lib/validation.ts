@@ -111,3 +111,12 @@ export function summariseRatings(ratings: number[]) {
   if (!ratings.length) return { rating: null, reviewCount: 0 };
   return { rating: Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10, reviewCount: ratings.length };
 }
+
+/** A visitor's own details (issue #82), shared by the account page and the API (issue #213). */
+export const ProfileSchema = z.object({
+  name: z.string().trim().max(80).optional().transform((v) => v || null),
+  phone: z.string().trim().max(40).optional().transform((v) => v || null),
+});
+
+/** An email address to sign in with: stored lower-case. */
+export const SignInEmailSchema = z.string().trim().toLowerCase().max(160).pipe(z.email());

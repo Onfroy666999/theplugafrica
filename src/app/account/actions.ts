@@ -2,19 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import { publicWhere } from "@/lib/data";
 import { db } from "@/lib/db";
 import { emailEnabled } from "@/lib/email";
-import { getMembership } from "@/lib/membership";
-import { disableSubscription } from "@/lib/paystack";
+import { deleteUser } from "@/lib/account-server";
 import { hit, limitForm, screenForm, sha256 } from "@/lib/protect";
 import { CODE_LENGTH, cleanCode, safeNext } from "@/lib/signin-code";
+import { ProfileSchema, SignInEmailSchema } from "@/lib/validation";
 import { checkCode, endUserSession, getUser, issueCode, sendCodeEmail, startUserSession } from "@/lib/users";
 
 // Visitor accounts (issue #82): sign in with an emailed code, profile, saved businesses, deleting the account.
 
-const EmailSchema = z.string().trim().toLowerCase().max(160).pipe(z.email());
+const EmailSchema = SignInEmailSchema;
 
 export type CodeRequest = { ok: true; email: string } | { ok: false; error: string };
 
@@ -69,11 +68,6 @@ export async function signOut() {
   redirect("/");
 }
 
-const ProfileSchema = z.object({
-  name: z.string().trim().max(80).optional().transform((v) => v || null),
-  phone: z.string().trim().max(40).optional().transform((v) => v || null),
-});
-
 export async function updateProfile(fd: FormData): Promise<{ ok: true } | { ok: false; error: string }> {
   const u = await getUser();
   if (!u) return { ok: false, error: "Your session has ended. Please sign in again." };
@@ -92,16 +86,8 @@ export async function deleteAccount(fd: FormData): Promise<{ ok: false; error: s
   const u = await getUser();
   if (!u) return { ok: false, error: "Your session has ended. Please sign in again." };
   if (String(fd.get("confirm") ?? "").trim().toLowerCase() !== "delete") return { ok: false, error: "Type DELETE to confirm." };
-  // A running membership is cancelled with Paystack first, so nobody keeps being charged for a deleted account.
-  const m = await getMembership(u.id);
-  if (m && ["active", "past_due"].includes(m.status) && !m.subscriptionCode)
-    return { ok: false, error: "Your membership is still being set up with Paystack, so your account can't be deleted yet. Please try again in a few minutes." };
-  if (m && ["active", "past_due", "pending"].includes(m.status) && m.subscriptionCode) {
-    if (!m.emailToken || !(await disableSubscription(m.subscriptionCode, m.emailToken)))
-      return { ok: false, error: "We couldn't cancel your membership with Paystack just now, so your account wasn't deleted. Please try again in a minute." };
-  }
-  await db.user.delete({ where: { id: u.id } });
-  await db.signInCode.deleteMany({ where: { email: u.email } });
+  const gone = await deleteUser(u);
+  if (!gone.ok) return gone;
   await endUserSession();
   redirect("/?account=deleted");
 }
