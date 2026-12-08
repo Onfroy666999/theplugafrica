@@ -1,6 +1,6 @@
 # The Plug Africa API (v1)
 
-A JSON API for the mobile apps (issues #209, #213). It lives in the website, under `/api/v1`, and reads through the same code as the pages.
+A JSON API for the mobile apps (issues #209, #213, #215). It lives in the website, under `/api/v1`, and reads through the same code as the pages.
 
 - Production: `https://theplugafrica.org/api/v1`
 - Staging: `https://staging.theplugafrica.org/api/v1` (behind Cloudflare Access; an app or script needs an Access service token there)
@@ -8,9 +8,9 @@ A JSON API for the mobile apps (issues #209, #213). It lives in the website, und
 ## Rules
 
 - **Browsing is public.** Categories, search, listings, items and emergency numbers need no sign-in.
-- **A person's own things need sign-in:** their account and saved businesses. Same accounts as the website: one per email address.
+- **A person's own things, and everything they send, need sign-in:** their account, saved businesses, contacting a business, requests, concierge requests, reviews and messages. Same accounts as the website: one per email address.
 - **Same visibility as the site.** Only businesses that are In review or Verified; no example businesses on production.
-- **No contact details.** A business's phone, WhatsApp and email are never in a response, and neither is anything about a customer. Contacting a business goes through an enquiry, as on the site. The one exception is `/emergency`, as on the site's Emergency page.
+- **Contact details are given in one place only.** A business's phone, WhatsApp and email are never in a browsing response. A signed-in person gets them from `POST /listings/{slug}/contact`, with a reference, recorded as an enquiry, as on the site; never for a business reached through the concierge only. `/emergency` shows numbers directly, as on the site's Emergency page. Nothing about one customer is ever given to another caller.
 - **v1 is a contract with installed apps.** Fields can be added. Never rename or remove a field, or change what it means, within v1; that needs `/api/v2`.
 - **Money** is in pesewas (`pesewas`, whole numbers) with `currency: "GHS"` and a ready-to-show `text`. Price filters in the query are in cedis.
 - **Images and links** are absolute URLs.
@@ -25,7 +25,7 @@ A JSON API for the mobile apps (issues #209, #213). It lives in the website, und
 
 `code` is stable and meant for the app; `message` is a sentence a person can read. Status 400 for a bad query, 401 when sign-in is needed or has ended, 404 for something that isn't there or isn't public, 405 for a method the route doesn't have, 409 when it can't be done right now, 429 when asking too fast, 500 when something broke on our side (the details stay in our log, never in the answer).
 
-Codes: `unknown_category`, `unknown_service`, `service_needs_category`, `unknown_city`, `unknown_sort`, `unknown_kind`, `bad_request`, `bad_json`, `invalid`, `not_found`, `rate_limited`, `server_error`, `unavailable`; signing in: `sign_in_required`, `code_wrong`, `code_expired`, `code_locked`; account: `confirm_needed`, `not_deleted`.
+Codes: `unknown_category`, `unknown_service`, `service_needs_category`, `unknown_city`, `unknown_sort`, `unknown_kind`, `bad_request`, `bad_json`, `invalid`, `not_found`, `rate_limited`, `server_error`, `unavailable`; signing in: `sign_in_required`, `code_wrong`, `code_expired`, `code_locked`; account: `confirm_needed`, `not_deleted`; sending: `concierge_only`, `ref_unknown`, `ref_used`.
 
 A 429 can also come from Cloudflare itself, before the request reaches the site: plain text, not this JSON. The app should treat any 429 as "wait, then retry" and follow `Retry-After`, without reading the body.
 
@@ -51,6 +51,7 @@ Every route goes through `route()` in `src/lib/api.ts`. New routes must too.
 - **Limits on signing in:** 10 code requests an hour per caller, 5 an hour per email address (shared with the website's sign-in page), 30 code checks per 15 minutes per caller, and each code works once, for 10 minutes, with 5 tries.
 - **Nothing to learn by probing:** asking for a code answers the same whether or not an account exists; sign-out always answers the same.
 - **`userRoute()`** wraps every signed-in route: 401 without a good token, `no-store` on the answer, and the handler is handed the person, so a route can only ever act on the caller's own records. **Never take a user id from the request.**
+- **Sending (`src/lib/requests-server.ts`):** the API and the website's forms run the same functions, so a rule can't hold on one and be missing on the other. Sign-in takes the place of the website's "are you human" check, and the hourly limits are counted per account (20 contact reveals; 6 of each kind of request, review or message), so changing address doesn't reset them. The account a record belongs to comes from the token; a `userId` in the body is ignored.
 - **In the app:** keep the refresh token in the device's secure storage (Keychain, Keystore; with Expo, SecureStore), never in plain storage, logs or analytics.
 - Changing `AUTH_SECRET` signs every app out (they sign in again); nothing is lost.
 
@@ -133,10 +134,34 @@ Google sign-in for the apps isn't built yet: it needs the apps' own Google clien
 
 **`PUT /api/v1/me/saved/{slug}`** saves, **`DELETE /api/v1/me/saved/{slug}`** unsaves. Both answer `{ slug, saved }` and are safe to repeat. 404 when the business isn't listed.
 
+### Contacting a business and sending requests (signed in)
+
+Each answers 201 with a reference code. In the bodies, `name`, `phone` and `email` default to the account's.
+
+**`POST /api/v1/listings/{slug}/contact`** (no body): `{ ref, contact: { phone, whatsapp, email }, disclaimer }`. Show the disclaimer, and tell the person to quote the `PLG-…` reference. Asking again within a day gives the same reference. 409 `concierge_only` when `listing.contact` is `concierge`: offer a concierge request instead.
+
+**`POST /api/v1/listings/{slug}/requests`**, body `{ "message" (10+ characters), "city", "name"?, "phone"?, "email"? }` plus where and when: `serviceMode` (`my_place`, `their_place`, `elsewhere`, `remote`), `area`, `areaOther`, `landmark`, `meetingPlace` (needed for `elsewhere`), `preferredDate` (`YYYY-MM-DD`), `timeOfDay`. Answers `{ ref }`.
+
+**`POST /api/v1/concierge-requests`**, body `{ "category", "city", "details", "when", "service"?, "listing"? (a business's slug), "name"?, "phone"?, "email"? }` plus the same where and when. Answers `{ ref }` (`CNC-…`).
+
+**`POST /api/v1/listings/{slug}/reviews`**, body `{ "ref", "rating" (1 to 5), "body" (20+ characters), "name"? }`. `ref` is the reference from contacting that business; one review per reference. Answers `{ ref, status: "awaiting_approval" }`. Errors: `ref_unknown`, `ref_used` (409).
+
+**`POST /api/v1/contact-messages`**, body `{ "topic", "message", … }`: a message to the team. Answers `{ ref }` (`MSG-…`).
+
+The fixed choices (`serviceModes`, `timesOfDay`, `contactTopics`) are in `forms` of `GET /api/v1/categories`.
+
+### My requests and payments (signed in)
+
+**`GET /api/v1/me/requests`**: `{ results[] }`, newest first: `ref`, `kind` (`concierge`, `request`, `contact`), `title`, `detail`, `status`, `tone` (`progress`, `ok`, `neutral`), `date`, `listingSlug`, `url`.
+
+**`GET /api/v1/me/payments`**: The Plug's own fees on the person's concierge requests: `ref`, `status` (`due`, `paid`), `amount`, `description`, `businessName`, `date`, `payUrl` (open in the browser to pay; null once paid).
+
+Not in the API, on purpose: paying, the concierge membership, deal and quote pages. They run through Paystack on the website; the app opens the link. Before selling the membership inside the apps, check Apple's and Google's rules on in-app purchases.
+
 ## For developers
 
 - Code: routes in `src/app/api/v1/`, shapes in `src/lib/api.ts`. New fields go in the `...Out` functions there.
-- Tests: `tests/e2e/api.test.ts` (public routes) and `tests/e2e/api-account.test.ts` (signing in, account, saved).
+- Tests: `tests/e2e/api.test.ts` (public routes) and `tests/e2e/api-account.test.ts` (signing in, account, saved) and `tests/e2e/api-requests.test.ts` (contact, requests, reviews, my requests).
 - Rules shared with the website's own actions live in `src/lib/account-server.ts` (deleting an account, saving a business), so they're written once.
 - The middleware skips `/api/`, so these routes carry the fixed security headers from `next.config.ts`.
 - The limit in the code costs one small database write per request. A Cloudflare rate limiting rule, `API v1 limit` (URI path starts with `/api/v1/`, per IP, Block; added 2026-12-08), stops a flood at the edge, before it reaches the Worker or the database. It is the one rule the Free plan allows, and it covers staging too (same domain).
