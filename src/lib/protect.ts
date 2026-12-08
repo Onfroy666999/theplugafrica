@@ -68,10 +68,18 @@ export async function screenForm(fd: FormData, o: { turnstile?: boolean } = {}):
   return null;
 }
 
-/** Counts a valid submission against the visitor's limit for this form. Returns an error message when over it. */
-export async function limitForm(kind: string, max = FORM_LIMIT): Promise<string | null> {
-  const count = await hit(`form:${kind}:${await visitorId()}`, FORM_WINDOW_S);
+/**
+ * Counts a valid submission against one sender's limit for this form. Returns an error message when over it.
+ * `id` is the visitor's hash on the website, or the signed-in person in the app (issue #215).
+ */
+export async function limitFor(kind: string, id: string, max = FORM_LIMIT): Promise<string | null> {
+  const count = await hit(`form:${kind}:${id}`, FORM_WINDOW_S);
   return count > max ? "You've sent several requests in a short time. Please wait a while, or contact us another way." : null;
+}
+
+/** The same, for the visitor behind the current website request. */
+export async function limitForm(kind: string, max = FORM_LIMIT): Promise<string | null> {
+  return limitFor(kind, await visitorId(), max);
 }
 
 /** Cloudflare Turnstile, when TURNSTILE_SECRET_KEY is set; passes when it isn't configured. */

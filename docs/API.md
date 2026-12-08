@@ -1,19 +1,21 @@
 # The Plug Africa API (v1)
 
-A JSON API for the mobile apps (issue #209). It lives in the website, under `/api/v1`, and reads through the same code as the pages.
+A JSON API for the mobile apps (issues #209, #213, #215). It lives in the website, under `/api/v1`, and reads through the same code as the pages.
 
 - Production: `https://theplugafrica.org/api/v1`
 - Staging: `https://staging.theplugafrica.org/api/v1` (behind Cloudflare Access; an app or script needs an Access service token there)
 
 ## Rules
 
-- **Read-only and public for now.** No sign-in is needed. Signing in, enquiries, concierge requests, saved businesses and reviews come in later issues.
+- **Browsing is public.** Categories, search, listings, items and emergency numbers need no sign-in.
+- **A person's own things, and everything they send, need sign-in:** their account, saved businesses, contacting a business, requests, concierge requests, reviews and messages. Same accounts as the website: one per email address.
 - **Same visibility as the site.** Only businesses that are In review or Verified; no example businesses on production.
-- **No contact details.** A business's phone, WhatsApp and email are never in a response, and neither is anything about a customer. Contacting a business goes through an enquiry, as on the site. The one exception is `/emergency`, as on the site's Emergency page.
+- **Contact details are given in one place only.** A business's phone, WhatsApp and email are never in a browsing response. A signed-in person gets them from `POST /listings/{slug}/contact`, with a reference, recorded as an enquiry, as on the site; never for a business reached through the concierge only. `/emergency` shows numbers directly, as on the site's Emergency page. Nothing about one customer is ever given to another caller.
 - **v1 is a contract with installed apps.** Fields can be added. Never rename or remove a field, or change what it means, within v1; that needs `/api/v2`.
 - **Money** is in pesewas (`pesewas`, whole numbers) with `currency: "GHS"` and a ready-to-show `text`. Price filters in the query are in cedis.
 - **Images and links** are absolute URLs.
-- **Responses** may be cached by the app for 60 seconds (`Cache-Control: public, max-age=60`).
+- **Responses** to public routes may be cached by the app for 60 seconds (`Cache-Control: public, max-age=60`). Anything about a person, and every sign-in answer, is `no-store`.
+- **Bodies** are JSON objects with `Content-Type: application/json`, at most 20,000 characters.
 
 ## Errors
 
@@ -21,9 +23,11 @@ A JSON API for the mobile apps (issue #209). It lives in the website, under `/ap
 { "error": { "code": "unknown_city", "message": "That city isn't covered yet. Cities: Accra, Kumasi, Takoradi, Tamale." } }
 ```
 
-`code` is stable and meant for the app; `message` is a sentence a person can read. Status 400 for a bad query, 404 for something that isn't there or isn't public, 405 for anything but GET, 429 when asking too fast, 500 when something broke on our side (the details stay in our log, never in the answer).
+`code` is stable and meant for the app; `message` is a sentence a person can read. Status 400 for a bad query, 401 when sign-in is needed or has ended, 404 for something that isn't there or isn't public, 405 for a method the route doesn't have, 409 when it can't be done right now, 429 when asking too fast, 500 when something broke on our side (the details stay in our log, never in the answer).
 
-Codes: `unknown_category`, `unknown_service`, `service_needs_category`, `unknown_city`, `unknown_sort`, `unknown_kind`, `bad_request`, `not_found`, `rate_limited`, `server_error`.
+Codes: `unknown_category`, `unknown_service`, `service_needs_category`, `unknown_city`, `unknown_sort`, `unknown_kind`, `bad_request`, `bad_json`, `invalid`, `not_found`, `rate_limited`, `server_error`, `unavailable`; signing in: `sign_in_required`, `code_wrong`, `code_expired`, `code_locked`; account: `confirm_needed`, `not_deleted`; sending: `concierge_only`, `ref_unknown`, `ref_used`.
+
+A 429 can also come from Cloudflare itself, before the request reaches the site: plain text, not this JSON. The app should treat any 429 as "wait, then retry" and follow `Retry-After`, without reading the body.
 
 ## Protection
 
@@ -31,13 +35,25 @@ Every route goes through `route()` in `src/lib/api.ts`. New routes must too.
 
 - **Limit per caller:** 120 requests a minute per IP address (`API_LIMIT`). Over it: status 429, code `rate_limited`, and `Retry-After: 60`. The app should wait and retry, not loop. Only a salted hash of the address is kept, in the same `RateLimit` table as the forms.
 - **Input:** every value is checked against a known list (categories, cities, sorts, kinds, filter options) or a strict pattern (slugs, ids), search text is cut at 100 characters, `limit` is at most 60, and a query string over 2,000 characters is refused. Nothing from the query is ever put into SQL as text: the database is reached only through Prisma's parameters.
-- **Read-only:** only GET exists. Nothing here changes data, so there is nothing to forge a request for.
+- **Public routes are read-only:** only GET exists on them.
+- **No cookies:** a signed-in request is recognised only by its `Authorization` header, which a browser never adds by itself, so another website can't make a signed-in request on someone's behalf (no CSRF).
 - **Other websites can't read it:** no `Access-Control-Allow-Origin` header is sent. The mobile apps don't need one. Don't add `*` later; if a web client on another domain ever needs the API, name that one origin.
 - **Not indexed:** `X-Robots-Tag: noindex` on every answer and `/api/` is disallowed in robots.txt.
 - **No secrets in the app:** these routes need no key. Never ship a secret inside an app: anything in an installed app can be read out of it.
 - **What a response may hold** is decided by the `...Out` functions, which list fields one by one (never a whole database row), so a new column can't leak by accident.
 
-When sign-in and writing arrive (later issues): tokens are random, stored only as hashes, short-lived with a refresh, revocable, sent in the `Authorization` header (never in the address); every route checks that the record belongs to the signed-in person; answers about a person are `no-store`; sign-in and writing routes get their own, much lower limits.
+### Signing in (`src/lib/app-auth.ts`)
+
+- **Two tokens.** The access token lasts 30 minutes and goes in `Authorization: Bearer …` on every signed-in request. The refresh token lasts 60 days from its last use and is sent only to `/auth/refresh` and `/auth/sign-out`.
+- **Only a hash of the refresh token is stored** (`AppSession.tokenHash`), so a copy of the database can't be used to sign in as anyone. The access token is signed with its own key (derived from `AUTH_SECRET`), so a website cookie isn't an app token, or the reverse.
+- **Checked against the database on every request** (`appUser`): signing out, deleting the account or an ended session stops a token at once, not when it expires.
+- **Tokens are never accepted in the address or a cookie**, only the header (addresses end up in logs).
+- **Limits on signing in:** 10 code requests an hour per caller, 5 an hour per email address (shared with the website's sign-in page), 30 code checks per 15 minutes per caller, and each code works once, for 10 minutes, with 5 tries.
+- **Nothing to learn by probing:** asking for a code answers the same whether or not an account exists; sign-out always answers the same.
+- **`userRoute()`** wraps every signed-in route: 401 without a good token, `no-store` on the answer, and the handler is handed the person, so a route can only ever act on the caller's own records. **Never take a user id from the request.**
+- **Sending (`src/lib/requests-server.ts`):** the API and the website's forms run the same functions, so a rule can't hold on one and be missing on the other. Sign-in takes the place of the website's "are you human" check, and the hourly limits are counted per account (20 contact reveals; 6 of each kind of request, review or message), so changing address doesn't reset them. The account a record belongs to comes from the token; a `userId` in the body is ignored.
+- **In the app:** keep the refresh token in the device's secure storage (Keychain, Keystore; with Expo, SecureStore), never in plain storage, logs or analytics.
+- Changing `AUTH_SECRET` signs every app out (they sign in again); nothing is lost.
 
 ## Endpoints
 
@@ -90,9 +106,62 @@ Returns `kind`, `results[]` (each with its `seller`), `paging` and `filters`.
 ### `GET /api/v1/emergency`
 `contacts[]`: only numbers the team has verified, each with `source`, `sourceUrl` and `verifiedAt`. `providers[]`: private providers in the Emergency category. `city` narrows both; nationwide numbers are always included.
 
+### Signing in
+
+**`POST /api/v1/auth/code`**, body `{ "email" }`: emails a 6-digit code. Answers `{ sent: true, email }`.
+
+**`POST /api/v1/auth/verify`**, body `{ "email", "code", "device"? }`: checks the code and makes the account if it's new. Answers `{ accessToken, expiresIn, refreshToken, tokenType: "Bearer", user }`. Errors: `code_wrong` (the message says how many tries are left), `code_expired`, `code_locked` (ask for a new code).
+
+**`POST /api/v1/auth/refresh`**, body `{ "refreshToken" }`: answers `{ accessToken, expiresIn, tokenType }`. 401 means the session has ended: show the sign-in screen. The refresh token itself stays the same.
+
+**`POST /api/v1/auth/sign-out`**, with the access token in the header or `{ "refreshToken" }` in the body: signs this device out. Other devices and the website stay signed in.
+
+How the app uses them: on a 401 `sign_in_required` from any route, refresh once and repeat the request; if the refresh is refused, show the sign-in screen.
+
+Google sign-in for the apps isn't built yet: it needs the apps' own Google client IDs.
+
+### The account (signed in)
+
+**`GET /api/v1/me`**: `{ user }` with `email`, `name`, `phone`, `createdAt`, `conciergeMember`.
+
+**`PATCH /api/v1/me`**, body `{ "name"?, "phone"? }`: a field left out stays as it is; `""` clears it. The email address can't be changed.
+
+**`DELETE /api/v1/me`**, body `{ "confirm": "DELETE" }`: deletes the account for good, as on the website (saved businesses go; requests already sent stay with the team, unlinked). 409 `not_deleted` when a running membership couldn't be cancelled first: nothing was deleted.
+
+### Saved businesses (signed in)
+
+**`GET /api/v1/me/saved`**: `{ results[] }`, cards, newest first; only businesses still listed.
+
+**`PUT /api/v1/me/saved/{slug}`** saves, **`DELETE /api/v1/me/saved/{slug}`** unsaves. Both answer `{ slug, saved }` and are safe to repeat. 404 when the business isn't listed.
+
+### Contacting a business and sending requests (signed in)
+
+Each answers 201 with a reference code. In the bodies, `name`, `phone` and `email` default to the account's.
+
+**`POST /api/v1/listings/{slug}/contact`** (no body): `{ ref, contact: { phone, whatsapp, email }, disclaimer }`. Show the disclaimer, and tell the person to quote the `PLG-…` reference. Asking again within a day gives the same reference. 409 `concierge_only` when `listing.contact` is `concierge`: offer a concierge request instead.
+
+**`POST /api/v1/listings/{slug}/requests`**, body `{ "message" (10+ characters), "city", "name"?, "phone"?, "email"? }` plus where and when: `serviceMode` (`my_place`, `their_place`, `elsewhere`, `remote`), `area`, `areaOther`, `landmark`, `meetingPlace` (needed for `elsewhere`), `preferredDate` (`YYYY-MM-DD`), `timeOfDay`. Answers `{ ref }`.
+
+**`POST /api/v1/concierge-requests`**, body `{ "category", "city", "details", "when", "service"?, "listing"? (a business's slug), "name"?, "phone"?, "email"? }` plus the same where and when. Answers `{ ref }` (`CNC-…`).
+
+**`POST /api/v1/listings/{slug}/reviews`**, body `{ "ref", "rating" (1 to 5), "body" (20+ characters), "name"? }`. `ref` is the reference from contacting that business; one review per reference. Answers `{ ref, status: "awaiting_approval" }`. Errors: `ref_unknown`, `ref_used` (409).
+
+**`POST /api/v1/contact-messages`**, body `{ "topic", "message", … }`: a message to the team. Answers `{ ref }` (`MSG-…`).
+
+The fixed choices (`serviceModes`, `timesOfDay`, `contactTopics`) are in `forms` of `GET /api/v1/categories`.
+
+### My requests and payments (signed in)
+
+**`GET /api/v1/me/requests`**: `{ results[] }`, newest first: `ref`, `kind` (`concierge`, `request`, `contact`), `title`, `detail`, `status`, `tone` (`progress`, `ok`, `neutral`), `date`, `listingSlug`, `url`.
+
+**`GET /api/v1/me/payments`**: The Plug's own fees on the person's concierge requests: `ref`, `status` (`due`, `paid`), `amount`, `description`, `businessName`, `date`, `payUrl` (open in the browser to pay; null once paid).
+
+Not in the API, on purpose: paying, the concierge membership, deal and quote pages. They run through Paystack on the website; the app opens the link. Before selling the membership inside the apps, check Apple's and Google's rules on in-app purchases.
+
 ## For developers
 
 - Code: routes in `src/app/api/v1/`, shapes in `src/lib/api.ts`. New fields go in the `...Out` functions there.
-- Tests: `tests/e2e/api.test.ts`.
+- Tests: `tests/e2e/api.test.ts` (public routes) and `tests/e2e/api-account.test.ts` (signing in, account, saved) and `tests/e2e/api-requests.test.ts` (contact, requests, reviews, my requests).
+- Rules shared with the website's own actions live in `src/lib/account-server.ts` (deleting an account, saving a business), so they're written once.
 - The middleware skips `/api/`, so these routes carry the fixed security headers from `next.config.ts`.
 - The limit in the code costs one small database write per request. A Cloudflare rate limiting rule, `API v1 limit` (URI path starts with `/api/v1/`, per IP, Block; added 2026-12-08), stops a flood at the edge, before it reaches the Worker or the database. It is the one rule the Free plan allows, and it covers staging too (same domain).

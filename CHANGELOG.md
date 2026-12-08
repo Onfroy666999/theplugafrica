@@ -4,6 +4,12 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-08
+
+### Added
+- **Contacting businesses and sending requests from the mobile apps** (#215): a signed-in person can get a business's contact details with a reference, send a request to a business, send a concierge request, write a review, message the team, and see their own requests and fees due. The website's forms and the API now run the same code for these, so the rules are identical: a business reached through the concierge only never gives out its details, a review needs a reference for that business, and each person has hourly limits. This completes the API for the first, customer version of the apps.
+- **Signing in from the mobile apps** (#213): the API now lets an app sign a person in with the same emailed 6-digit code as the website, see and change their details, delete their account, and save businesses. Same accounts as the website. The app holds two tokens: a short one for each request and a long one to renew it; only a scrambled copy of the long one is stored, each device can be signed out on its own, and signing out or deleting the account stops a token at once. Signing in has its own low limits, per caller and per email address.
+
 ## [0.33.0] - 2026-12-08
 
 ### Added
