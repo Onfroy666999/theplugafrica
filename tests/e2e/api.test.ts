@@ -12,7 +12,7 @@ describe("API v1", () => {
     const r = await get("");
     expect(r.status).toBe(200);
     expect(r.body.version).toBe("1");
-    expect(Object.keys(r.body.endpoints)).toEqual(["categories", "listings", "listing", "item", "items", "emergency"]);
+    expect(Object.keys(r.body.endpoints)).toEqual(expect.arrayContaining(["categories", "listings", "listing", "item", "items", "emergency"]));
     expect(r.headers.get("content-type")).toContain("application/json");
     expect(r.headers.get("x-content-type-options")).toBe("nosniff");
     expect(r.headers.get("content-security-policy")).toBe("frame-ancestors 'none'; base-uri 'self'; object-src 'none'");

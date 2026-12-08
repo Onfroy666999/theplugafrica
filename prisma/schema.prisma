@@ -370,6 +370,24 @@ model User {
   conciergeRequests ConciergeRequest[]
   membership        Membership?
   business          Business?          @relation("BusinessOwner")
+  appSessions       AppSession[]
+}
+
+/// A sign-in from the mobile app on one device (issue #213). The app holds a refresh token; only its hash is stored.
+/// Ending the session (sign out, or deleting the account) stops its access tokens at once.
+model AppSession {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  /// What the app said it runs on ("Pixel 8"), shown nowhere yet; never used to decide anything.
+  device     String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  @@index([userId])
 }
 
 /// A one-time sign-in code (issue #82). Only a hash is stored; a code works once, for 10 minutes, with 5 tries.

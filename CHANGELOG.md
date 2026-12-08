@@ -4,6 +4,9 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Added
+- **Signing in from the mobile apps** (#213): the API now lets an app sign a person in with the same emailed 6-digit code as the website, see and change their details, delete their account, and save businesses. Same accounts as the website. The app holds two tokens: a short one for each request and a long one to renew it; only a scrambled copy of the long one is stored, each device can be signed out on its own, and signing out or deleting the account stops a token at once. Signing in has its own low limits, per caller and per email address.
+
 ## [0.33.0] - 2026-12-08
 
 ### Added
