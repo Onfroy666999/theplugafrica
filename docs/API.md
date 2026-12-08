@@ -95,4 +95,4 @@ Returns `kind`, `results[]` (each with its `seller`), `paging` and `filters`.
 - Code: routes in `src/app/api/v1/`, shapes in `src/lib/api.ts`. New fields go in the `...Out` functions there.
 - Tests: `tests/e2e/api.test.ts`.
 - The middleware skips `/api/`, so these routes carry the fixed security headers from `next.config.ts`.
-- The limit in the code costs one small database write per request. A Cloudflare rate limiting rule for `/api/v1/*` in the dashboard (a little above 120 a minute per IP) is still worth adding before the apps launch: it stops a flood at the edge, before it reaches the Worker or the database.
+- The limit in the code costs one small database write per request. A Cloudflare rate limiting rule, `API v1 limit` (URI path starts with `/api/v1/`, per IP, Block; added 2026-12-08), stops a flood at the edge, before it reaches the Worker or the database. It is the one rule the Free plan allows, and it covers staging too (same domain).
