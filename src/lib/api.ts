@@ -5,6 +5,7 @@ import type { CardListing, Listing } from "./listings";
 import { fromLabel, ghs, priceText } from "./prices";
 import { appUser, type AppUser } from "./app-auth";
 import { hit, sha256 } from "./protect";
+import type { Refused, Sender } from "./requests-server";
 import { arrivalLabel, itemBadges, itemFacts, itemSpecs, type ItemHit, type SaleItemView } from "./sale-items";
 import type { Facets } from "./search";
 import { abs } from "./site";
@@ -242,4 +243,25 @@ export function listingOut(l: Listing) {
 /** The signed-in person, as the app shows them. Only ever given to that person. */
 export function userOut(u: { email: string; name: string | null; phone: string | null; createdAt: Date }, member: boolean) {
   return { email: u.email, name: u.name, phone: u.phone, createdAt: u.createdAt.toISOString(), conciergeMember: member };
+}
+
+/** The signed-in person as a sender (issue #215): their limits are counted per account, not per address. */
+export const senderOf = (u: AppUser): Sender => ({ limitId: `u:${u.id}`, userId: u.id });
+
+/** What was sent, with the person's own details filled in where the app left them out. */
+export function withMine(body: Record<string, unknown>, u: AppUser) {
+  return { ...body, name: body.name ?? u.name ?? undefined, phone: body.phone ?? u.phone ?? undefined, email: body.email ?? u.email };
+}
+
+const REFUSED_STATUS: Record<Refused["code"], number> = { not_listed: 404, concierge_only: 409, invalid: 400, limited: 429, ref_unknown: 400, ref_used: 409 };
+
+/** A refusal from the shared rules (src/lib/requests-server.ts), as an API answer. */
+export function refused(r: Refused) {
+  if (r.code === "limited") return tooMany(60 * 60, r.error);
+  return fail(REFUSED_STATUS[r.code], r.code === "not_listed" ? "not_found" : r.code, r.error);
+}
+
+/** A newly made record: 201, never cached. */
+export function created(data: unknown) {
+  return new Response(JSON.stringify(data), { status: 201, headers: { ...HEADERS, "Cache-Control": "no-store" } });
 }

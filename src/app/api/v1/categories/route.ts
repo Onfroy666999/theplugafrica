@@ -1,8 +1,10 @@
 import { fieldOut, ok, route } from "@/lib/api";
 import { fieldsFor } from "@/lib/category-details";
 import { getServicesByCategory } from "@/lib/data";
+import { CONTACT_TOPICS } from "@/lib/contact";
 import { CATS, listsBusinesses } from "@/lib/directory";
 import { CITIES } from "@/lib/listings";
+import { OTHER_AREA, TIMES_OF_DAY } from "@/lib/requests";
 import { ITEM_KINDS, sortsFor } from "@/lib/sale-items";
 import { abs } from "@/lib/site";
 
@@ -41,6 +43,8 @@ export const GET = route(async () => {
         itemKind: ITEM_KINDS.find((k) => k.service === s.slug)?.key ?? null,
       })),
     })),
+    // The fixed choices in the request forms (issue #215).
+    forms: { serviceModes: ["my_place", "their_place", "elsewhere", "remote"], timesOfDay: TIMES_OF_DAY, otherArea: OTHER_AREA, contactTopics: CONTACT_TOPICS },
     itemKinds: ITEM_KINDS.map((k) => ({
       key: k.key,
       service: k.service,

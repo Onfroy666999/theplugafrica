@@ -21,6 +21,14 @@ export const GET = route(() => {
       signOut: at("/auth/sign-out"),
       me: at("/me"),
       saved: at("/me/saved"),
+      // What a signed-in person sends and follows (issue #215).
+      contact: at("/listings/{slug}/contact"),
+      request: at("/listings/{slug}/requests"),
+      review: at("/listings/{slug}/reviews"),
+      conciergeRequests: at("/concierge-requests"),
+      contactMessages: at("/contact-messages"),
+      myRequests: at("/me/requests"),
+      myPayments: at("/me/payments"),
     },
   });
 });
