@@ -4,6 +4,8 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-08
+
 ### Added
 - **An API for the mobile apps, first part** (#209): the website now answers at `/api/v1` with the directory as data, for the Android and iOS apps to come. Read-only and public: categories with their services and filters, search with the same filters as Explore, a listing's full page with reviews and items, items for sale across sellers, and verified emergency numbers. It follows the site's rules: only public businesses, and never a business's or a customer's contact details. It is protected against misuse: each caller is limited to 120 requests a minute, every input is checked against known values, only reading is possible, other websites can't read it from a browser, search engines don't index it, and an error never reveals how the site works inside. Described in `docs/API.md`.
 
