@@ -90,7 +90,7 @@ A card: `slug`, `name`, `category`, `kind`, `city`, `area`, `blurb`, `status` (`
 
 ### `GET /api/v1/listings/{slug}`
 - `listing`: the card's fields plus `images[]`, `about`, `responds`, `languages[]`, `availability`, `contact` (`direct`, or `concierge` when the business is reached through The Plug only), `services[]`, `credentials[]`, `facts[]` (`label`, `value`), `hours` (`days`, `summary[]`, `openNow`, `openText`) or null, `payments[]`, `areasServed`, `sinceYear`, `prices[]`
-- `reviews[]`: approved reviews, newest first
+- `reviews[]`: approved reviews, newest first: `name`, `rating`, `body` (may be empty when tags were chosen), `tags[]` (labels, #219), `date`, `response`
 - `items[]`: items for sale, cover photo only
 
 An old address of a renamed business still answers.
@@ -102,6 +102,9 @@ An old address of a renamed business still answers.
 Items of one kind from every seller. `kind` is required. Also `q`, `city`, `verified=true`, `priceMin`, `priceMax`, `sort` (the kind's `sorts`; default `newest`), `f.<key>` (the kind's questions), `page`, `limit`.
 
 Returns `kind`, `results[]` (each with its `seller`), `paging` and `filters`.
+
+### `GET /api/v1/review-tags`
+`tags[]`: `key` and `label` of the quick tags a review can carry ("On time", "Fair price"…). Send keys, show labels. New tags are only ever added at the end.
 
 ### `GET /api/v1/emergency`
 `contacts[]`: only numbers the team has verified, each with `source`, `sourceUrl` and `verifiedAt`. `providers[]`: private providers in the Emergency category. `city` narrows both; nationwide numbers are always included.
@@ -144,7 +147,7 @@ Each answers 201 with a reference code. In the bodies, `name`, `phone` and `emai
 
 **`POST /api/v1/concierge-requests`**, body `{ "category", "city", "details", "when", "service"?, "listing"? (a business's slug), "name"?, "phone"?, "email"? }` plus the same where and when. Answers `{ ref }` (`CNC-…`).
 
-**`POST /api/v1/listings/{slug}/reviews`**, body `{ "ref", "rating" (1 to 5), "body" (20+ characters), "name"? }`. `ref` is the reference from contacting that business; one review per reference. Answers `{ ref, status: "awaiting_approval" }`. Errors: `ref_unknown`, `ref_used` (409).
+**`POST /api/v1/listings/{slug}/reviews`**, body `{ "ref", "rating" (1 to 5), "body"?, "tags"? (keys from `GET /review-tags`), "name"? }`. Without tags, `body` needs 20+ characters; with at least one tag it is optional (#219). `ref` is the reference from contacting that business; one review per reference. Answers `{ ref, status: "awaiting_approval" }`. Errors: `ref_unknown`, `ref_used` (409).
 
 **`POST /api/v1/contact-messages`**, body `{ "topic", "message", … }`: a message to the team. Answers `{ ref }` (`MSG-…`).
 
@@ -153,6 +156,10 @@ The fixed choices (`serviceModes`, `timesOfDay`, `contactTopics`) are in `forms`
 ### My requests and payments (signed in)
 
 **`GET /api/v1/me/requests`**: `{ results[] }`, newest first: `ref`, `kind` (`concierge`, `request`, `contact`), `title`, `detail`, `status`, `tone` (`progress`, `ok`, `neutral`), `date`, `listingSlug`, `url`.
+
+**`GET /api/v1/me/prompts`** (#219): what to ask the person about, newest contact first: `{ results[] }` with `ref`, `ask` (`went_ahead`: "Did you go ahead with them?", for contacts 3 to 30 days old with no answer, or "not yet" a week ago; `review`: "How was it?", for contacts they went ahead with and haven't reviewed), `contactedAt` and `listing` (a card). Example businesses never appear. Show one at a time.
+
+**`POST /api/v1/me/prompts/{ref}`**, body `{ "answer": "yes" | "talking" | "no" | "hide", "description"?, "value"? }`. `yes` needs what the deal was for and the price agreed in cedis, and records the deal exactly as the follow-up email's page does (the business confirms it before any fee is due); it also stops the follow-up emails. `talking` asks again in a week, `no` and `hide` stop asking. Errors: `invalid` (422), `already_answered` (409), `not_found`.
 
 **`GET /api/v1/me/payments`**: The Plug's own fees on the person's concierge requests: `ref`, `status` (`due`, `paid`), `amount`, `description`, `businessName`, `date`, `payUrl` (open in the browser to pay; null once paid).
 

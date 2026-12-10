@@ -7,7 +7,7 @@ import { dealRef } from "@/lib/fee-server";
 import { formatGhs } from "@/lib/membership-plan";
 import { notifyDealIssue, notifyReview } from "@/lib/notify";
 import { limitForm, screenForm } from "@/lib/protect";
-import { makeRef } from "@/lib/validation";
+import { makeRef, reviewContent, reviewFields, wordsOrTags } from "@/lib/validation";
 import { startDealPayment } from "@/lib/split-payments";
 
 // The customer's answers on /deal/<token> (issue #144): the token in their thank-you email is their proof, so no
@@ -71,11 +71,7 @@ export async function reportDealIssue(token: string, fd: FormData): Promise<Resu
   return { ok: true, ref };
 }
 
-const ReviewSchema = z.object({
-  name: z.string().trim().min(2, "Add the name to show with your review.").max(60),
-  rating: z.coerce.number().int().min(1, "Choose a rating from 1 to 5 stars.").max(5, "Choose a rating from 1 to 5 stars."),
-  body: z.string().trim().min(20, "Write at least a sentence or two about your experience.").max(2000),
-});
+const ReviewSchema = z.object(reviewContent).superRefine(wordsOrTags);
 
 /**
  * A review from the deal page. The deal proves the contact, so no code needs typing; it's filed under the customer's
@@ -87,13 +83,13 @@ export async function submitDealReview(token: string, fd: FormData): Promise<Res
   const deal = await findDeal(String(token));
   if (!deal) return { ok: false, error: "We couldn't find this deal. Use the link in your email." };
   if (!deal.business || deal.business.isExample) return { ok: false, error: "Reviews aren't open for this business." };
-  const parsed = ReviewSchema.safeParse(Object.fromEntries(fd));
+  const parsed = ReviewSchema.safeParse(reviewFields(fd));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const ref = dealRef(deal);
   if (await db.review.findUnique({ where: { ref }, select: { id: true } })) return { ok: false, error: "You've already reviewed this deal. Thank you!" };
   const d = parsed.data;
-  await db.review.create({ data: { businessId: deal.business.id, ref, name: d.name, rating: d.rating, body: d.body } });
-  notifyReview({ business: deal.business.name, name: d.name, rating: d.rating, body: d.body, ref });
+  await db.review.create({ data: { businessId: deal.business.id, ref, name: d.name, rating: d.rating, body: d.body, tags: d.tags } });
+  notifyReview({ business: deal.business.name, name: d.name, rating: d.rating, body: d.body, tags: d.tags, ref });
   return { ok: true, ref };
 }
 

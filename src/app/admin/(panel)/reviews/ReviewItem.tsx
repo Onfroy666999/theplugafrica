@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Spinner } from "@/components/market/Form";
 import { Star } from "@/components/market/Icons";
+import { ReviewTagList } from "@/components/market/ReviewTags";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Sheet, SheetTitle } from "@/components/ui/Sheet";
@@ -11,7 +12,7 @@ import { call } from "@/lib/call";
 import { deleteReview, moderateReview, respondToReview } from "../../review-actions";
 import { useCan } from "../AdminContext";
 
-type Review = { id: string; name: string; rating: number; body: string; ref: string; status: string; response: string; when: string };
+type Review = { id: string; name: string; rating: number; body: string; tags: string[]; ref: string; status: string; response: string; when: string };
 
 export function ReviewItem({ review: r, business }: { review: Review; business: { id: string; name: string; slug: string } }) {
   const canEdit = useCan("edit");
@@ -46,7 +47,8 @@ export function ReviewItem({ review: r, business }: { review: Review; business: 
               on <Link href={`/admin/businesses/${business.id}`} className="font-medium text-navy hover:underline">{business.name}</Link> · {r.when} · <span className="font-mono">{r.ref}</span>
             </span>
           </p>
-          <p className="mt-2 max-w-3xl text-[14.5px] leading-relaxed whitespace-pre-line text-navy/80">{r.body}</p>
+          {r.tags.length > 0 && <ReviewTagList tags={r.tags} className="mt-2" />}
+          {r.body && <p className="mt-2 max-w-3xl text-[14.5px] leading-relaxed whitespace-pre-line text-navy/80">{r.body}</p>}
           {reply && !replying && (
             <p className="mt-3 max-w-3xl rounded-field bg-cream px-4 py-3 text-[14px] text-navy/75">
               <span className="font-semibold text-navy">Reply from The Plug: </span>

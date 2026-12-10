@@ -7,6 +7,7 @@ import { CONCIERGE_FEE_PERCENT } from "./fees";
 import { BENEFITS } from "./membership-plan";
 import { DOCUMENTS_EMAIL, DOCUMENTS_TO_SEND } from "./agreement";
 import { describeRequest } from "./requests";
+import { reviewTagLabels } from "./review-tags";
 import { SITE_URL } from "./site";
 
 // Who hears about what (issue #6). Sent after the response, so forms stay fast and never fail because of email.
@@ -134,10 +135,12 @@ export function notifyContactMessage(r: { ref: string; name: string; email?: str
   });
 }
 
-export function notifyReview(r: { business: string; name: string; rating: number; body: string; ref: string }) {
+export function notifyReview(r: { business: string; name: string; rating: number; body: string; tags: string[]; ref: string }) {
   later(async () => {
     await teamAlert(`New review to check: ${r.business} (${r.rating}/5)`, "A review is waiting for approval", `${r.name} reviewed ${r.business}. It stays hidden until someone approves it.`, [
-      ["Business", r.business], ["Rating", `${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)} (${r.rating}/5)`], ["Name", r.name], ["Reference", r.ref], ["Review", r.body],
+      ["Business", r.business], ["Rating", `${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)} (${r.rating}/5)`], ["Name", r.name], ["Reference", r.ref],
+      ...(r.tags.length ? [["What went well", reviewTagLabels(r.tags).join(", ")] as [string, string]] : []),
+      ...(r.body ? [["Review", r.body] as [string, string]] : []),
     ], "/admin/reviews");
   });
 }

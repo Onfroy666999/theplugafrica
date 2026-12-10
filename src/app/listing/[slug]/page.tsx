@@ -12,6 +12,8 @@ import { reviewsFor, type Listing } from "@/lib/listings";
 import { abs, jsonLd, pageMeta } from "@/lib/site";
 import { AvailabilityBadge, ContactPanel } from "./ContactPanel";
 import { WriteReview } from "./WriteReview";
+import { ReviewTagList } from "@/components/market/ReviewTags";
+import { reviewTagLabels } from "@/lib/review-tags";
 import { ViewBeacon } from "@/components/market/ViewBeacon";
 import { KeyFacts, PracticalInfo } from "./ListingFacts";
 import { PriceList } from "./PriceList";
@@ -66,8 +68,8 @@ export default async function ListingPage({ params }: Props) {
   const cat = CATS.find((c) => c.key === l.cat)!;
   // Example listings keep their example reviews; real ones show approved reviews (issue #14).
   const reviews = l.isExample
-    ? reviewsFor(l).map((r) => ({ name: r.name, when: r.when, rating: r.rating, text: r.text, response: null as string | null }))
-    : (await getApprovedReviews(l.slug)).map((r) => ({ name: r.name, when: reviewDate(r.date), rating: r.rating, text: r.body, response: r.response }));
+    ? reviewsFor(l).map((r) => ({ name: r.name, when: r.when, rating: r.rating, text: r.text, tags: [] as string[], response: null as string | null }))
+    : (await getApprovedReviews(l.slug)).map((r) => ({ name: r.name, when: reviewDate(r.date), rating: r.rating, text: r.body, tags: reviewTagLabels(r.tags), response: r.response }));
   const [similar, forSale] = await Promise.all([
     getPublicListings().then((all) => all.filter((x) => x.cat === l.cat && x.slug !== l.slug).slice(0, 4)),
     l.forSale && l.id ? getPublicItems(l.id) : [],
@@ -193,7 +195,8 @@ export default async function ListingPage({ params }: Props) {
                         {Array.from({ length: 5 }, (_, k) => <Star key={k} className={`h-3.5 w-3.5 ${k < r.rating ? "text-gold" : "text-navy/15"}`} />)}
                       </span>
                     </div>
-                    <blockquote className="mt-3 text-[15px] leading-relaxed whitespace-pre-line text-navy/75">{r.text}</blockquote>
+                    {r.tags.length > 0 && <ReviewTagList tags={r.tags} className="mt-3" />}
+                    {r.text && <blockquote className="mt-3 text-[15px] leading-relaxed whitespace-pre-line text-navy/75">{r.text}</blockquote>}
                     {r.response && (
                       <figcaption className="mt-3 rounded-field bg-white/70 px-4 py-3 text-[13.5px] leading-relaxed text-navy/70">
                         <span className="font-semibold text-navy">Reply from The Plug: </span>

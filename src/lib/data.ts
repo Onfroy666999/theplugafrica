@@ -172,7 +172,7 @@ export async function getIndexableListings() {
 
 /* ---------------- Reviews (issue #14) ---------------- */
 
-export type PublicReview = { name: string; rating: number; body: string; date: Date; response: string | null };
+export type PublicReview = { name: string; rating: number; body: string; tags: string[]; date: Date; response: string | null };
 
 /** Approved reviews for a listing, newest first. */
 export async function getApprovedReviews(slug: string, take = 30): Promise<PublicReview[]> {
@@ -180,7 +180,7 @@ export async function getApprovedReviews(slug: string, take = 30): Promise<Publi
     where: { status: "approved", business: { slug } },
     orderBy: { createdAt: "desc" },
     take,
-    select: { name: true, rating: true, body: true, createdAt: true, response: true },
+    select: { name: true, rating: true, body: true, tags: true, createdAt: true, response: true },
   });
-  return rows.map((r) => ({ name: r.name, rating: r.rating, body: r.body, date: r.createdAt, response: r.response }));
+  return rows.map((r) => ({ name: r.name, rating: r.rating, body: r.body, tags: r.tags, date: r.createdAt, response: r.response }));
 }
