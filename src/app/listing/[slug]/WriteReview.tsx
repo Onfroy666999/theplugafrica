@@ -5,6 +5,7 @@ import { useState } from "react";
 import { submitReview } from "@/app/actions";
 import { Field, Input, Spinner, Textarea } from "@/components/market/Form";
 import { FormGuard } from "@/components/market/FormGuard";
+import { ReviewTagPicker } from "@/components/market/ReviewTags";
 import { Check, Star } from "@/components/market/Icons";
 import { Button } from "@/components/ui/Button";
 import { Sheet, SheetTitle } from "@/components/ui/Sheet";
@@ -88,8 +89,11 @@ function ReviewForm({ slug, name, onDone }: { slug: string; name: string; onDone
           <span className="ml-2 text-[14px] font-medium text-navy/60">{LABELS[shown]}</span>
         </div>
       </Field>
-      <Field label="Your review">
-        <Textarea label="Your review" name="body" required minLength={20} maxLength={2000} rows={4} placeholder="What did you use them for, and how did it go?" />
+      <Field label="What went well?" hint="Tap any that fit">
+        <ReviewTagPicker />
+      </Field>
+      <Field label="Your review" hint="Optional if you chose what went well">
+        <Textarea label="Your review" name="body" maxLength={2000} rows={4} placeholder="What did you use them for, and how did it go?" />
       </Field>
       <div className="grid gap-5 md:grid-cols-2">
         <Field label="Name to show" hint="e.g. Ama O."><Input label="Name to show" name="name" required maxLength={60} autoComplete="given-name" /></Field>

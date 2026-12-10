@@ -121,7 +121,7 @@ export async function createReview(slug: string, fields: Record<string, unknown>
   ]);
   if (!enquiry && !concierge) return no("ref_unknown", `We couldn't find that reference for ${b.name}. It's the code you were shown when you contacted them through The Plug.`);
   if (await db.review.findUnique({ where: { ref: d.ref }, select: { id: true } })) return no("ref_used", "A review has already been sent with this reference.");
-  await db.review.create({ data: { businessId: b.id, ref: d.ref, name: d.name, rating: d.rating, body: d.body } });
-  notifyReview({ business: b.name, name: d.name, rating: d.rating, body: d.body, ref: d.ref });
+  await db.review.create({ data: { businessId: b.id, ref: d.ref, name: d.name, rating: d.rating, body: d.body, tags: d.tags } });
+  notifyReview({ business: b.name, name: d.name, rating: d.rating, body: d.body, tags: d.tags, ref: d.ref });
   return { ok: true, ref: d.ref };
 }

@@ -213,6 +213,8 @@ model Enquiry {
   followUp2At        DateTime?
   followUpAnswer     String? // yes | talking | no
   followUpAnsweredAt DateTime?
+  /// The app's prompt card (#219) was closed: no more "Did you go ahead?" or "How was it?" cards for this contact.
+  promptHiddenAt     DateTime?
   // A salted hash of the visitor (never their IP): asking again for the same business within a day returns the same
   // reference instead of a new one, so review codes can't be minted in bulk (issue #94).
   visitorHash        String?
@@ -339,7 +341,8 @@ model Review {
   ref         String    @unique // the PLG- or CNC- reference that proves the contact
   name        String // shown with the review
   rating      Int // 1 to 5
-  body        String
+  body        String // may be empty when tags are chosen (#219)
+  tags        String[]  @default([]) // keys from src/lib/review-tags.ts
   status      String    @default("pending") // pending | approved | rejected
   response    String? // public reply from The Plug
   respondedAt DateTime?

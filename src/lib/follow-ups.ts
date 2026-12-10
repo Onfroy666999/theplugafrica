@@ -126,13 +126,25 @@ export async function runDailyJobs(now = new Date()) {
   return out;
 }
 
-export type FollowUpAnswer = { ok: true } | { ok: false; error: string; field?: string };
+export type FollowUpAnswer = { ok: true } | { ok: false; error: string; field?: string; code: "invalid" | "not_found" | "answered" };
 
 /** The customer's answer from the follow-up page. "yes" needs what the deal was for and its price. */
-export async function answerFollowUp(t: string, answer: string, deal: { description?: string; value?: string } = {}): Promise<FollowUpAnswer> {
-  if (!["yes", "talking", "no"].includes(answer)) return { ok: false, error: "Choose an answer." };
-  const e = await db.enquiry.findUnique({
-    where: { followUpToken: t },
+export function answerFollowUp(t: string, answer: string, deal: { description?: string; value?: string } = {}): Promise<FollowUpAnswer> {
+  return answerContact({ followUpToken: t }, answer, deal);
+}
+
+/**
+ * The same answer from the apps' "Did you go ahead?" card (#219), for a contact the signed-in person made. One set of
+ * rules for both: a "yes" records the deal exactly as the follow-up page does.
+ */
+export function answerOwnContact(userId: string, ref: string, answer: string, deal: { description?: string; value?: string } = {}): Promise<FollowUpAnswer> {
+  return answerContact({ ref, userId }, answer, deal);
+}
+
+async function answerContact(where: { followUpToken: string } | { ref: string; userId: string }, answer: string, deal: { description?: string; value?: string }): Promise<FollowUpAnswer> {
+  if (!["yes", "talking", "no"].includes(answer)) return { ok: false, code: "invalid", error: "Choose an answer." };
+  const e = await db.enquiry.findFirst({
+    where,
     select: {
       id: true, ref: true, name: true, email: true, phone: true, followUpAnswer: true,
       user: { select: { name: true, email: true, phone: true } },
@@ -140,20 +152,20 @@ export async function answerFollowUp(t: string, answer: string, deal: { descript
       _count: { select: { deals: true } },
     },
   });
-  if (!e?.business) return { ok: false, error: "We couldn't find this contact." };
-  if (e._count.deals) return { ok: false, error: "This deal is already recorded. Thank you." };
+  if (!e?.business) return { ok: false, code: "not_found", error: "We couldn't find this contact." };
+  if (e._count.deals) return { ok: false, code: "answered", error: "This deal is already recorded. Thank you." };
   if (answer !== "yes") {
     await db.enquiry.update({ where: { id: e.id }, data: { followUpAnswer: answer, followUpAnsweredAt: new Date() } });
     return { ok: true };
   }
 
   const description = (deal.description ?? "").trim().slice(0, 200);
-  if (description.length < 3) return { ok: false, error: "Say what the deal was for.", field: "description" };
+  if (description.length < 3) return { ok: false, code: "invalid", error: "Say what the deal was for.", field: "description" };
   const value = parseCedis(deal.value);
-  if (!value) return { ok: false, error: "Enter the price you agreed in cedis, for example 1200 or 1,200.50.", field: "value" };
+  if (!value) return { ok: false, code: "invalid", error: "Enter the price you agreed in cedis, for example 1200 or 1,200.50.", field: "value" };
   // Claim the answer first: a double click can't record two deals.
   const claimed = await db.enquiry.updateMany({ where: { id: e.id, OR: [{ followUpAnswer: null }, { followUpAnswer: { not: "yes" } }] }, data: { followUpAnswer: "yes", followUpAnsweredAt: new Date() } });
-  if (!claimed.count) return { ok: false, error: "You've already told us about this deal. Thank you." };
+  if (!claimed.count) return { ok: false, code: "answered", error: "You've already told us about this deal. Thank you." };
 
   const b = e.business;
   const created = await createDeal({
