@@ -165,10 +165,39 @@ The fixed choices (`serviceModes`, `timesOfDay`, `contactTopics`) are in `forms`
 
 Not in the API, on purpose: paying, the concierge membership, deal and quote pages. They run through Paystack on the website; the app opens the link. Before selling the membership inside the apps, check Apple's and Google's rules on in-app purchases.
 
+### Business mode (signed in, owners only, #221)
+
+For people who own a business on The Plug. The business always comes from the signed-in person, never from the request. Someone without a business gets **404 `not_an_owner`** on every route here, which the app reads as "no business mode". A customer's phone number or email is never in these answers: leads and deals carry a name only. Owner actions that are refused answer **422 `invalid`** with `message` and, when it's about one input, `field`.
+
+**`GET /api/v1/business`**: the business and its Today screen.
+- `business`: `name`, `slug`, `image`, `status`, `statusLabel`, `verified`, `live`, `availability { value, label, short }`, `completeness { percent, next { key, label, hint } | null }`, `listingFee` (a sentence), `onboarding { done, total, steps }`, `prices`, `items`, `url`, and `links` (`dashboard`, `page`, `prices`, `fees`, `settings`: website pages the app opens).
+- `month`: `label`, `deals` (money), `change` (% on last month, or null), `previousLabel`, `bars[]` (six months, `label` and `pesewas`).
+- `last30`: `views`, `viewsChange`, `leads`, `deals`.
+- `badges`: `newLeads`, `feesDue`, `toConfirm`.
+- `needs`: `toConfirm[]` (deals, as below), `newLeads { count, names, oldestAt }`, `feesDue { count, total, first }`.
+
+**`POST /api/v1/business/availability`**, body `{ "availability": "available" | "limited" | "unavailable" }`: shown on the listing at once.
+
+**`GET /api/v1/business/leads`**: `{ results[] }`, newest first: `id`, `ref`, `via` (`contact`, `request`, `concierge`), `name`, `summary`, `when`, `createdAt`, `state` (`new`, `replied`, `quoted`, `closed`, `deal`), `stateLabel`, `canQuote` (the customer left an email), `canRecord`, `canSetState`, `quote` (`id`, `status`, `price`, `validUntil`, …) and `deal` (`value`, `customerStatus`, `businessStatus`).
+
+**`POST /api/v1/business/leads/{id}/state`**, body `{ "state": "new" | "replied" | "closed" }`.
+
+**`POST /api/v1/business/leads/{id}/quote`**, body `{ "description", "value" (cedis), "days": 7 | 14 | 30, "details"? }`: emails the customer a link to accept or decline; replaces an open quote on the lead. **`POST /api/v1/business/quotes/{id}/withdraw`** withdraws an open one.
+
+**`POST /api/v1/business/leads/{id}/deal`**, body `{ "description", "value" (cedis) }`: records a deal already agreed. Answers `{ ok, fee, thanked }` (`thanked`: the customer was emailed to confirm).
+
+**`GET /api/v1/business/deals`**: `{ results[] }`, deals waiting for the business first: `id`, `kind`, `source`, `ref`, `description`, `value`, `customerName` (first name), `customerStatus`, `businessStatus`, `contactedAt`, `createdAt`, `rate { basisPoints, label }`, `feeWouldBe`, and `fee` (`amount`, `status`, `overdue`, `dueBy`, `paidAt`, `payUrl` while due).
+
+**`POST /api/v1/business/deals/{id}/answer`**, body `{ "response": "confirmed" | "disputed", "note"? }`: for a deal the customer reported. Confirming makes the fee due and emails its pay link; disputing needs a note and goes to the team.
+
+**`GET /api/v1/business/reviews`**: `{ summary { count, average, spread[] (stars, count), tags[] (key, label, count, most chosen first) }, results[] }`; approved reviews only.
+
+Editing the page, prices and items, paying fees and the listing fee, and settings other than availability stay on the website for now (`business.links`).
+
 ## For developers
 
 - Code: routes in `src/app/api/v1/`, shapes in `src/lib/api.ts`. New fields go in the `...Out` functions there.
-- Tests: `tests/e2e/api.test.ts` (public routes) and `tests/e2e/api-account.test.ts` (signing in, account, saved) and `tests/e2e/api-requests.test.ts` (contact, requests, reviews, my requests).
-- Rules shared with the website's own actions live in `src/lib/account-server.ts` (deleting an account, saving a business), so they're written once.
+- Tests: `tests/e2e/api.test.ts` (public routes) and `tests/e2e/api-account.test.ts` (signing in, account, saved) and `tests/e2e/api-requests.test.ts` (contact, requests, reviews, my requests) and `tests/e2e/api-business.test.ts` (business mode).
+- Rules shared with the website's own actions live in `src/lib/account-server.ts` (deleting an account, saving a business) and `src/lib/owner-server.ts` (a business's leads, quotes, deals and availability), so they're written once. Business-mode shapes are in `src/lib/api-business.ts`.
 - The middleware skips `/api/`, so these routes carry the fixed security headers from `next.config.ts`.
 - The limit in the code costs one small database write per request. A Cloudflare rate limiting rule, `API v1 limit` (URI path starts with `/api/v1/`, per IP, Block; added 2026-12-08), stops a flood at the edge, before it reaches the Worker or the database. It is the one rule the Free plan allows, and it covers staging too (same domain).
