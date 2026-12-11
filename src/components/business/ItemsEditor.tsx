@@ -12,6 +12,7 @@ import { call } from "@/lib/call";
 import type { Details } from "@/lib/category-details";
 import { ghs } from "@/lib/prices";
 import { GOOD_PHOTO_COUNT, ITEM_STATUSES, MAX_ITEM_PHOTOS, arrivalLabel, itemKind, itemSpecs, type ItemField, type SaleItemView } from "@/lib/sale-items";
+import { PHOTO_SIZES, shrinkPhotos } from "@/lib/shrink-photo";
 
 // Items for sale (issues #183 and #187, canvas board L): the list with Shown / Arriving / Sold, and the add-or-edit form beside
 // it (above it on phones). Used by the business on its dashboard and by the team on the business's admin page.
@@ -200,14 +201,19 @@ function ItemForm({ kind, draft, actions, onDone, onCancel }: { kind: string; dr
 
   async function upload(files: FileList | null) {
     if (!files?.length) return;
-    const big = Array.from(files).find((f) => f.size > 6 * 1024 * 1024);
-    if (big) return setError({ text: `${big.name} is over 6 MB. Make it smaller and try again.` });
     const room = MAX_ITEM_PHOTOS - d.images.length;
     if (room <= 0) return setError({ text: `Up to ${MAX_ITEM_PHOTOS} photos.` });
-    const fd = new FormData();
-    Array.from(files).slice(0, Math.min(6, room)).forEach((f) => fd.append("files", f));
     setBusy("upload");
     setError(null);
+    // Made smaller in the browser first (#223), so a whole set of 12 goes up in one go.
+    const list = await shrinkPhotos(Array.from(files).slice(0, room), PHOTO_SIZES.item);
+    const big = list.find((f) => f.size > 6 * 1024 * 1024);
+    if (big) {
+      setBusy(null);
+      return setError({ text: `${big.name} is over 6 MB. Make it smaller and try again.` });
+    }
+    const fd = new FormData();
+    list.forEach((f) => fd.append("files", f));
     const r = await call(actions.upload(fd));
     setBusy(null);
     if (r.ok) setD((x) => ({ ...x, images: [...x.images, ...r.paths].slice(0, MAX_ITEM_PHOTOS) }));

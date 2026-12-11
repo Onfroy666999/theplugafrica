@@ -16,6 +16,7 @@ import { deleteBusiness, saveBusiness, uploadImages } from "../../actions";
 import { Switch } from "@/components/ui/Switch";
 import { call } from "@/lib/call";
 import { useCan } from "../AdminContext";
+import { PHOTO_SIZES, shrinkPhotos } from "@/lib/shrink-photo";
 
 export type BusinessInput = {
   id?: string;
@@ -77,7 +78,11 @@ export function BusinessForm({ initial, library, allServices, fromWaitlist }: { 
 
   const onUpload = async (files: FileList | null) => {
     if (!files?.length) return;
-    const list = Array.from(files);
+    setUploading(true);
+    setError(null);
+    // Made smaller in the browser first (#223): a phone photo goes up as a few hundred KB.
+    const list = await shrinkPhotos(Array.from(files), PHOTO_SIZES.business);
+    setUploading(false);
     // Said up front, by name (issue #94): a request over the server's 25 MB limit used to fail with no reason given.
     const big = list.find((f) => f.size > 6 * 1024 * 1024);
     if (big) return setError({ msg: `${big.name} is over 6 MB. Make it smaller and try again.`, field: "images" });

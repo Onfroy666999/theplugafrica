@@ -8,6 +8,7 @@ import { Field, Input, Spinner, Textarea } from "@/components/market/Form";
 import { Button } from "@/components/ui/Button";
 import { call } from "@/lib/call";
 import { saveOwnerListing, uploadOwnerPhotos } from "../../actions";
+import { PHOTO_SIZES, shrinkPhotos } from "@/lib/shrink-photo";
 
 type Initial = {
   name: string; kind: string; city: string; area: string; blurb: string; about: string; price: string; responds: string; languages: string;
@@ -45,12 +46,17 @@ export function ListingEditor({ initial, services, canSubmit, draft }: { initial
 
   async function upload(files: FileList | null) {
     if (!files?.length) return;
-    const big = Array.from(files).find((f) => f.size > 6 * 1024 * 1024);
-    if (big) return setMsg({ ok: false, text: `${big.name} is over 6 MB. Make it smaller and try again.` });
-    const fd = new FormData();
-    Array.from(files).slice(0, 6).forEach((f) => fd.append("files", f));
     setBusy("upload");
     setMsg(null);
+    // Made smaller in the browser first (#223): a phone photo goes up as a few hundred KB.
+    const list = await shrinkPhotos(Array.from(files).slice(0, 12), PHOTO_SIZES.business);
+    const big = list.find((f) => f.size > 6 * 1024 * 1024);
+    if (big) {
+      setBusy(null);
+      return setMsg({ ok: false, text: `${big.name} is over 6 MB. Make it smaller and try again.` });
+    }
+    const fd = new FormData();
+    list.forEach((f) => fd.append("files", f));
     const r = await call(uploadOwnerPhotos(fd));
     setBusy(null);
     if (r.ok) setImages((xs) => [...xs, ...r.paths].slice(0, 12));
