@@ -19,7 +19,7 @@ import { abs } from "@/lib/site";
 import { setUpPayouts } from "@/lib/split-payments";
 import { AVAILABILITY } from "@/lib/availability";
 import { saveDetails, savePractical, savePriceList, type ExtrasResult } from "@/lib/listing-extras";
-import { deleteItem, saveItem, setItemStatus, type ItemResult } from "@/lib/sale-items-server";
+import { answerStillForSale, copyItem, deleteItem, importItems, saveItem, setItemStatus, type ImportResult, type ItemResult } from "@/lib/sale-items-server";
 
 // The business owner's side of getting listed (issue #154). Every action checks, on the server, that the signed-in
 // visitor owns the business; nothing here can touch another business.
@@ -385,5 +385,33 @@ export async function deleteMyItem(id: string): Promise<ItemResult> {
   if (!o) return GONE;
   const r = await deleteItem(o.business.id, id);
   if (r.ok) await afterItems(o.business.slug, r.id);
+  return r;
+}
+
+/** A new item like this one, without photos, hidden until it has them (#224). */
+export async function copyMyItem(id: string): Promise<ItemResult> {
+  const o = await owner();
+  if (!o) return GONE;
+  const r = await copyItem(o.business.id, id);
+  if (r.ok) await afterItems(o.business.slug, r.id);
+  return r;
+}
+
+/** "Still for sale?" (#224): yes, or sold. */
+export async function answerMyStillForSale(id: string, answer: string): Promise<ItemResult> {
+  const o = await owner();
+  if (!o) return GONE;
+  const r = await answerStillForSale(o.business.id, id, answer);
+  if (r.ok) await afterItems(o.business.slug, r.id);
+  return r;
+}
+
+/** Items from a spreadsheet (#224): the CSV's text; good rows are added hidden. Limited per hour. */
+export async function importMyItems(kind: string, csv: string): Promise<ImportResult> {
+  const o = await owner();
+  if (!o) return GONE;
+  if ((await hit(`owner-import:${o.business.id}`, 3600)) > 20) return { ok: false, error: "You've imported a lot in the last hour. Please try again later." };
+  const r = await importItems(o.business.id, String(kind), String(csv));
+  if (r.ok && r.added) revalidatePath("/business/prices");
   return r;
 }

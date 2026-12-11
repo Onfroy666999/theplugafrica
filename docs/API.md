@@ -170,11 +170,11 @@ Not in the API, on purpose: paying, the concierge membership, deal and quote pag
 For people who own a business on The Plug. The business always comes from the signed-in person, never from the request. Someone without a business gets **404 `not_an_owner`** on every route here, which the app reads as "no business mode". A customer's phone number or email is never in these answers: leads and deals carry a name only. Owner actions that are refused answer **422 `invalid`** with `message` and, when it's about one input, `field`.
 
 **`GET /api/v1/business`**: the business and its Today screen.
-- `business`: `name`, `slug`, `image`, `status`, `statusLabel`, `verified`, `live`, `availability { value, label, short }`, `completeness { percent, next { key, label, hint } | null }`, `listingFee` (a sentence), `onboarding { done, total, steps }`, `prices`, `items`, `url`, and `links` (`dashboard`, `page`, `prices`, `fees`, `settings`: website pages the app opens).
+- `business`: `name`, `slug`, `image`, `status`, `statusLabel`, `verified`, `live`, `availability { value, label, short }`, `completeness { percent, next { key, label, hint } | null }`, `listingFee` (a sentence), `onboarding { done, total, steps }`, `prices`, `items`, `sells[]` (the kinds of item it sells: `key`, `one`, `many`; empty for a business that sells none), `url`, and `links` (`dashboard`, `page`, `prices`, `fees`, `settings`: website pages the app opens).
 - `month`: `label`, `deals` (money), `change` (% on last month, or null), `previousLabel`, `bars[]` (six months, `label` and `pesewas`).
 - `last30`: `views`, `viewsChange`, `leads`, `deals`.
 - `badges`: `newLeads`, `feesDue`, `toConfirm`.
-- `needs`: `toConfirm[]` (deals, as below), `newLeads { count, names, oldestAt }`, `feesDue { count, total, first }`.
+- `needs`: `toConfirm[]` (deals, as below), `newLeads { count, names, oldestAt }`, `stillForSale { count, items[] }` (up to three items, as below), `feesDue { count, total, first }`.
 
 **`POST /api/v1/business/availability`**, body `{ "availability": "available" | "limited" | "unavailable" }`: shown on the listing at once.
 
@@ -192,7 +192,29 @@ For people who own a business on The Plug. The business always comes from the si
 
 **`GET /api/v1/business/reviews`**: `{ summary { count, average, spread[] (stars, count), tags[] (key, label, count, most chosen first) }, results[] }`; approved reviews only.
 
-Editing the page, prices and items, paying fees and the listing fee, and settings other than availability stay on the website for now (`business.links`).
+#### Stock (#224)
+
+For every business that sells items: cars, phones, furniture and any kind added later. The app builds its forms from `kinds`, exactly as the website does, so a new kind of item needs no app update.
+
+**`GET /api/v1/business/items`**: `{ kinds[], counts, max, items[], importUrl }`.
+- `kinds[]`: `key`, `one`, `many`, `title`, `fields[]` (`key`, `label`, `kind`: `choice` | `multi` | `yesno` | `number` | `text`, `required`, `quick` (asked when adding quickly), `options` for choices, `unit`/`min`/`max` for numbers, `max` for text, `yes` for yes/no, `hint`), `shots[]` (the guided photos in order; the first is the cover), `photoHint`, `maxPhotos` (12), `goodPhotos` (5).
+- `counts`: `all`, `shown`, `arriving`, `sold`, `hidden`, `stillForSale`. `max`: items a business may have (300).
+- `items[]`, newest first, sold and hidden ones too: `id`, `kind`, `title`, `specs[]`, `status` (`shown`, `arriving`, `sold`, `hidden`), `statusLabel`, `arrivesOn` (`YYYY-MM-DD` or null), `price`, `was` (money or null), `details` (answers by field key), `about`, `photos[] { path, url }`, `image`, `stillForSale` (waiting for an answer), `createdAt`, `url` (its public page while shown or arriving, else null).
+- `importUrl`: the website page where a seller uploads a spreadsheet (the app links to it).
+
+**`POST /api/v1/business/items`**: adds an item. Body: `{ "kind"` (when the business sells more than one), `"price"` (cedis), `"was"?`, `"about"?`, `"images": [path…]`, `"status"`, `"arrivesOn"?`, `"details": { … } }`. The required fields must be answered; the rest can wait. Answers `{ ok, id, item }`.
+
+**`GET`, `PATCH`, `DELETE /api/v1/business/items/{id}`**: one item; save the whole item (same body; this also answers "Still for sale?"); delete it.
+
+**`POST /api/v1/business/items/{id}/status`**, body `{ "status": "shown" | "arriving" | "sold" | "hidden", "arrivesOn"?: "YYYY-MM-DD" }`.
+
+**`POST /api/v1/business/items/{id}/copy`**: a new item with the same details, price and words, **without photos** and hidden until it has them. Answers `{ ok, id, item }`.
+
+**`POST /api/v1/business/items/{id}/still`**, body `{ "answer": "yes" | "sold" }`: the answer to "Still for sale?". Items on show and unchanged for 30 days are asked about once (by email and in `needs.stillForSale`); still unanswered 14 days later, they're hidden, never deleted.
+
+**`POST /api/v1/business/photos`**: `multipart/form-data` with up to 12 `files` (JPG, PNG or WebP, 6 MB each; shrink them on the phone first, to about 1600 px). Answers `{ ok, photos[] { path, url } }`: show `url`, send `path` back in an item's `images`. Limited to 30 uploads an hour per business, shared with the website.
+
+Editing the page and prices, the spreadsheet import, paying fees and the listing fee, and settings other than availability stay on the website for now (`business.links`).
 
 ## For developers
 

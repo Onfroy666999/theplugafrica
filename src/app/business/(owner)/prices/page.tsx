@@ -2,7 +2,7 @@ import { ListingExtras } from "@/components/business/ListingExtras";
 import { requireOwner } from "@/lib/business-owner";
 import { loadExtras } from "@/lib/listing-extras";
 import { loadItems } from "@/lib/sale-items-server";
-import { deleteMyItem, saveMyDetails, saveMyItem, saveMyPractical, saveMyPriceList, setMyItemStatus, uploadOwnerPhotos } from "../../actions";
+import { answerMyStillForSale, copyMyItem, deleteMyItem, importMyItems, saveMyDetails, saveMyItem, saveMyPractical, saveMyPriceList, setMyItemStatus, uploadOwnerPhotos } from "../../actions";
 import { PageTitle } from "../parts";
 
 /** Prices & details (issue #175, canvas board L): the price list, the category's questions, hours and payment. */
@@ -18,7 +18,7 @@ export default async function Prices() {
       <ListingExtras
         data={{ ...data, sale }}
         readOnly={Boolean(viewer)}
-        save={{ prices: saveMyPriceList, details: saveMyDetails, practical: saveMyPractical, items: { save: saveMyItem, setStatus: setMyItemStatus, remove: deleteMyItem, upload: uploadOwnerPhotos } }}
+        save={{ prices: saveMyPriceList, details: saveMyDetails, practical: saveMyPractical, items: { save: saveMyItem, setStatus: setMyItemStatus, remove: deleteMyItem, upload: uploadOwnerPhotos, copy: copyMyItem, still: answerMyStillForSale, import: importMyItems } }}
       />
     </div>
   );

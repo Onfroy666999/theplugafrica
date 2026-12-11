@@ -650,6 +650,9 @@ model SaleItem {
   status       String    @default("shown")
   arrivesOn    DateTime?
   soldAt       DateTime?
+  /// When the seller was asked "Still for sale?" (#224): items on show and unchanged for 30 days. Cleared by any answer
+  /// or edit; still set 14 days later, the item is hidden.
+  askedAt      DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 

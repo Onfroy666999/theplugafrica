@@ -1,11 +1,12 @@
 import { ok } from "@/lib/api";
-import { businessOut, dealOut, ownerRoute } from "@/lib/api-business";
+import { businessOut, dealOut, ownerItemOut, ownerRoute } from "@/lib/api-business";
 import { businessBadges, businessDeals, businessLeads, businessOverview } from "@/lib/business-dashboard";
 import { db } from "@/lib/db";
 import { describeListingFee } from "@/lib/listing-fee";
 import { pageCompleteness } from "@/lib/listing-completeness";
 import { viewsSummary } from "@/lib/listing-views";
 import { ghs } from "@/lib/prices";
+import { itemsToCheck, kindsForBusiness } from "@/lib/sale-items-server";
 
 /**
  * The owner's business and their Today screen (#221): the month's deals with six months of bars, the last 30 days,
@@ -13,13 +14,15 @@ import { ghs } from "@/lib/prices";
  */
 export const GET = ownerRoute(async (_req: Request, _ctx: unknown, o) => {
   const b = o.business;
-  const [overview, badges, views, page, deals, leads] = await Promise.all([
+  const [overview, badges, views, page, deals, leads, kinds, toCheck] = await Promise.all([
     businessOverview(b.id),
     businessBadges(b.id),
     viewsSummary(b.id),
     db.business.findUniqueOrThrow({ where: { id: b.id }, select: { images: true, about: true, hours: true, payments: true, areasServed: true, fromPesewas: true, details: true, _count: { select: { priceItems: true, saleItems: true } } } }),
     businessDeals(b.id),
     businessLeads(b.id, 50),
+    kindsForBusiness(b.id),
+    itemsToCheck(b.id),
   ]);
   const [thisMonth, lastMonth] = [overview.months[5], overview.months[4]];
   const toConfirm = deals.filter((d) => d.businessStatus === "awaiting");
@@ -27,7 +30,7 @@ export const GET = ownerRoute(async (_req: Request, _ctx: unknown, o) => {
   const newLeads = leads.filter((l) => l.state === "new");
   return ok(
     {
-      business: { ...businessOut(o, { completeness: pageCompleteness(page), listingFee: describeListingFee(b.listingFee) }), prices: page._count.priceItems, items: page._count.saleItems },
+      business: { ...businessOut(o, { completeness: pageCompleteness(page), listingFee: describeListingFee(b.listingFee) }), prices: page._count.priceItems, items: page._count.saleItems, sells: kinds.map((k) => ({ key: k.key, one: k.one, many: k.many })) },
       month: {
         label: thisMonth.long,
         deals: { pesewas: thisMonth.pesewas, currency: "GHS", text: ghs(thisMonth.pesewas) },
@@ -41,6 +44,8 @@ export const GET = ownerRoute(async (_req: Request, _ctx: unknown, o) => {
       needs: {
         toConfirm: toConfirm.map(dealOut),
         newLeads: { count: newLeads.length, names: newLeads.slice(0, 3).map((l) => l.name), oldestAt: newLeads.at(-1)?.createdAt.toISOString() ?? null },
+        // Items unchanged for 30 days (#224): one tap each, Still for sale or Sold.
+        stillForSale: { count: toCheck.length, items: toCheck.slice(0, 3).map((i) => ownerItemOut(i, b.slug)) },
         feesDue: { count: feesDue.length, total: { pesewas: feesDue.reduce((s, x) => s + x.fee.amountPesewas, 0), currency: "GHS", text: ghs(feesDue.reduce((s, x) => s + x.fee.amountPesewas, 0)) }, first: feesDue[0] ? dealOut(feesDue[0].deal) : null },
       },
     },

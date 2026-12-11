@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/Select";
 import { Toggle } from "@/components/ui/Switch";
 import { call } from "@/lib/call";
 import type { Details } from "@/lib/category-details";
+import { MAX_IMPORT_BYTES, columnHelp, templateCsv } from "@/lib/item-import";
 import { ghs } from "@/lib/prices";
 import { GOOD_PHOTO_COUNT, ITEM_STATUSES, MAX_ITEM_PHOTOS, arrivalLabel, itemKind, itemSpecs, type ItemField, type SaleItemView } from "@/lib/sale-items";
 
@@ -18,7 +19,17 @@ import { GOOD_PHOTO_COUNT, ITEM_STATUSES, MAX_ITEM_PHOTOS, arrivalLabel, itemKin
 
 type Res = { ok: true; id: string } | { ok: false; error: string; field?: string };
 type Upload = (fd: FormData) => Promise<{ ok: true; paths: string[] } | { ok: false; error: string }>;
-export type ItemActions = { save: (item: unknown) => Promise<Res>; setStatus: (id: string, status: string) => Promise<Res>; remove?: (id: string) => Promise<Res>; upload: Upload };
+type Imported = { ok: true; added: number; problems: { row: number; title: string; error: string }[] } | { ok: false; error: string };
+export type ItemActions = {
+  save: (item: unknown) => Promise<Res>;
+  setStatus: (id: string, status: string) => Promise<Res>;
+  remove?: (id: string) => Promise<Res>;
+  upload: Upload;
+  /** #224: copy an item (no photos, hidden), answer "Still for sale?", add many from a spreadsheet. */
+  copy?: (id: string) => Promise<Res>;
+  still?: (id: string, answer: string) => Promise<Res>;
+  import?: (kind: string, csv: string) => Promise<Imported>;
+};
 
 type Draft = { id?: string; details: Record<string, string | boolean>; price: string; was: string; about: string; images: string[]; status: string; arrivesOn: string };
 
@@ -77,9 +88,50 @@ export function ItemsEditor({ kind, items, actions, readOnly = false }: { kind: 
     router.refresh();
   }
 
+  async function copy(i: SaleItemView) {
+    if (!actions.copy) return;
+    setBusy(`c:${i.id}`);
+    const r = await call(actions.copy(i.id));
+    setBusy(null);
+    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    setView("hidden");
+    setMsg({ ok: true, text: `Copied. The copy is under Hidden: add its own photos, then show it.` });
+    router.refresh();
+  }
+
+  async function still(i: SaleItemView, answer: "yes" | "sold") {
+    if (!actions.still) return;
+    setBusy(`q:${i.id}`);
+    const r = await call(actions.still(i.id, answer));
+    setBusy(null);
+    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    router.refresh();
+  }
+
+  // Items on show that nobody has touched for a month (#224): answered here, in the app or from the email.
+  const asked = items.filter((i) => i.asked && (i.status === "shown" || i.status === "arriving"));
+
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <section aria-label={`Your ${k.many}`} className="order-2 overflow-hidden rounded-panel border border-line bg-white lg:order-1">
+      <div className="order-2 space-y-5 lg:order-1">
+      {!readOnly && actions.still && asked.length > 0 && (
+        <section aria-label="Still for sale?" className="rounded-panel border border-warn-dot/40 bg-warn-soft px-4 py-4 md:px-5">
+          <p className="font-semibold text-navy">{asked.length === 1 ? `Is this ${k.one} still for sale?` : `Are these ${asked.length} ${k.many} still for sale?`}</p>
+          <p className="mt-0.5 text-[13.5px] text-navy/70">No changes in 30 days. Without an answer, {asked.length === 1 ? "it's" : "they're"} hidden after 14 days. Nothing is deleted.</p>
+          <ul className="mt-3 space-y-2">
+            {asked.map((i) => (
+              <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-field bg-white px-3 py-2.5">
+                <span className="min-w-0 truncate text-[14.5px] font-semibold text-navy">{i.title} <span className="font-normal text-navy/60">· {ghs(i.pricePesewas)}</span></span>
+                <span className="flex gap-1.5">
+                  <Button size="sm" disabled={busy !== null} onClick={() => still(i, "yes")}>{busy === `q:${i.id}` ? <Spinner /> : "Still for sale"}</Button>
+                  <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => still(i, "sold")}>Sold</Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section aria-label={`Your ${k.many}`} className="overflow-hidden rounded-panel border border-line bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 md:px-5">
           <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
             {ITEM_STATUSES.map((s) => {
@@ -106,7 +158,7 @@ export function ItemsEditor({ kind, items, actions, readOnly = false }: { kind: 
 
         {shown.length === 0 ? (
           <p className="px-5 py-10 text-center text-[14.5px] text-navy/60">
-            {view === "shown" ? (items.length ? `No ${k.many} on show.` : `No ${k.many} yet. Add your first one: it shows on your listing as soon as you save.`) : view === "arriving" ? `No ${k.many} on the way.` : `No ${k.many} sold yet.`}
+            {view === "shown" ? (items.length ? `No ${k.many} on show.` : `No ${k.many} yet. Add your first one: it shows on your listing as soon as you save.`) : view === "arriving" ? `No ${k.many} on the way.` : view === "hidden" ? `No hidden ${k.many}. Copies and spreadsheet rows wait here until they have photos.` : `No ${k.many} sold yet.`}
           </p>
         ) : (
           <ul className="divide-y divide-line">
@@ -129,13 +181,18 @@ export function ItemsEditor({ kind, items, actions, readOnly = false }: { kind: 
                     <p className={`font-bold whitespace-nowrap ${i.status === "sold" ? "text-navy/60" : "text-navy"}`}>{ghs(i.pricePesewas)}</p>
                     {!readOnly && (
                       <span className="flex gap-1.5">
-                        {i.status === "sold" ? (
+                        {i.status === "sold" || i.status === "hidden" ? (
                           <button type="button" disabled={busy !== null} onClick={() => quick(i, "shown")} className="press h-8 rounded-full border border-navy/15 px-3 text-[12.5px] font-semibold text-navy hover:border-navy/35 disabled:opacity-50">
-                            {busy === `s:${i.id}` ? <Spinner /> : "Show again"}
+                            {busy === `s:${i.id}` ? <Spinner /> : i.status === "sold" ? "Show again" : "Show"}
                           </button>
                         ) : (
                           <button type="button" disabled={busy !== null} onClick={() => quick(i, "sold")} className="press h-8 rounded-full border border-navy/15 px-3 text-[12.5px] font-semibold text-navy hover:border-navy/35 disabled:opacity-50">
                             {busy === `s:${i.id}` ? <Spinner /> : "Mark sold"}
+                          </button>
+                        )}
+                        {actions.copy && (
+                          <button type="button" disabled={busy !== null} onClick={() => copy(i)} aria-label={`Copy ${i.title} as a new ${k.one}`} className="press h-8 rounded-full border border-navy/15 px-3 text-[12.5px] font-semibold text-navy hover:border-navy/35 disabled:opacity-50">
+                            {busy === `c:${i.id}` ? <Spinner /> : "Copy"}
                           </button>
                         )}
                         <button type="button" onClick={() => startEdit(toDraft(i))} className="press h-8 rounded-full border border-navy/15 px-3 text-[12.5px] font-semibold text-navy hover:border-navy/35">
@@ -149,8 +206,10 @@ export function ItemsEditor({ kind, items, actions, readOnly = false }: { kind: 
             })}
           </ul>
         )}
-        {msg && !open && <p role="alert" className="border-t border-line px-5 py-3 text-[14px] font-medium text-ember">{msg.text}</p>}
+        {msg && !open && <p role={msg.ok ? "status" : "alert"} className={`border-t border-line px-5 py-3 text-[14px] font-medium ${msg.ok ? "text-ok" : "text-ember"}`}>{msg.text}</p>}
       </section>
+      {!readOnly && actions.import && <ImportPanel kind={kind} run={actions.import} onAdded={() => { setView("hidden"); router.refresh(); }} />}
+      </div>
 
       {!readOnly && (
         <div ref={formRef} className={`order-1 scroll-mt-24 lg:sticky lg:top-24 lg:order-2 ${open ? "" : "hidden lg:block"}`}>
@@ -170,7 +229,6 @@ export function ItemsEditor({ kind, items, actions, readOnly = false }: { kind: 
               setOpen(false);
             }}
           />
-          {msg?.ok && <p role="status" className="mt-3 rounded-field bg-ok-soft px-4 py-3 text-[14px] font-medium text-ok">{msg.text}</p>}
         </div>
       )}
     </div>
@@ -394,5 +452,96 @@ function CameraIcon() {
       <path d="M8 7l2-3h4l2 3" />
       <circle cx="12" cy="13.5" r="3.5" />
     </svg>
+  );
+}
+
+/**
+ * Add many items from a spreadsheet (#224): download the template made from this kind's questions, fill one row per
+ * item, upload it as CSV. Good rows are added hidden (no photos yet); rows with a problem are listed by row number.
+ */
+function ImportPanel({ kind, run, onAdded }: { kind: string; run: NonNullable<ItemActions["import"]>; onAdded: () => void }) {
+  const k = itemKind(kind)!;
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Imported | null>(null);
+  const [help, setHelp] = useState(false);
+
+  function download() {
+    const url = URL.createObjectURL(new Blob([templateCsv(k)], { type: "text/csv;charset=utf-8" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: `the-plug-${k.many.replace(/\s+/g, "-")}-template.csv` });
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    setResult(null);
+    if (file.size > MAX_IMPORT_BYTES) return setResult({ ok: false, error: "The file is too big. Split it into smaller files." });
+    if (!/\.csv$/i.test(file.name) && file.type !== "text/csv") return setResult({ ok: false, error: "Save the spreadsheet as CSV first (File › Save as › CSV), then upload that file." });
+    setBusy(true);
+    const r = await call(run(kind, await file.text()));
+    setBusy(false);
+    setResult(r);
+    if (r.ok && r.added) onAdded();
+  }
+
+  return (
+    <section aria-labelledby={`import-${kind}`} className="rounded-panel border border-line bg-white px-4 py-5 md:px-5">
+      <h3 id={`import-${kind}`} className="font-semibold text-navy">Add many {k.many} at once</h3>
+      <p className="mt-1 max-w-[62ch] text-[14px] text-navy/70">
+        For 20 {k.many} or more: fill in a spreadsheet on a computer, one row per {k.one}. They&apos;re added under Hidden, so you can add each one&apos;s photos before it shows.
+      </p>
+      <ol className="mt-4 space-y-3 text-[14px] text-navy">
+        <li className="flex flex-wrap items-center gap-3">
+          <span className="font-semibold">1.</span>
+          <Button size="sm" variant="secondary" onClick={download}>Download the template</Button>
+          <button type="button" className="press text-[13.5px] font-semibold underline-offset-4 hover:underline" aria-expanded={help} onClick={() => setHelp((h) => !h)}>
+            {help ? "Hide" : "What each column takes"}
+          </button>
+        </li>
+        {help && (
+          <li>
+            <ul className="divide-y divide-line rounded-field border border-line text-[13px]">
+              {columnHelp(k).map((c) => (
+                <li key={c.column} className="grid gap-1 px-3 py-2 sm:grid-cols-[180px_minmax(0,1fr)]">
+                  <span className="font-semibold">{c.column}{c.required && <span className="text-ember"> *</span>}</span>
+                  <span className="text-navy/70">{c.accepts}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5 text-[12.5px] text-navy/60"><span className="text-ember">*</span> Needed. Delete the example row before you upload.</p>
+          </li>
+        )}
+        <li className="flex items-center gap-3"><span className="font-semibold">2.</span> Fill one row per {k.one}, then save it as CSV.</li>
+        <li className="flex flex-wrap items-center gap-3">
+          <span className="font-semibold">3.</span>
+          <label className="press inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-navy px-4 text-[14px] font-semibold text-white hover:bg-navy-hover">
+            {busy && <Spinner />}
+            {busy ? "Adding…" : "Upload the CSV"}
+            <input type="file" accept=".csv,text/csv" className="sr-only" disabled={busy} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
+          </label>
+        </li>
+      </ol>
+      {result && !result.ok && <p role="alert" className="mt-4 text-[14px] font-medium text-ember">{result.error}</p>}
+      {result?.ok && (
+        <div role="status" className="mt-4">
+          <p className="text-[14px] font-semibold text-ok">
+            {result.added ? `Added ${result.added} ${result.added === 1 ? k.one : k.many} under Hidden. Add their photos, then show them.` : `Nothing was added.`}
+          </p>
+          {result.problems.length > 0 && (
+            <>
+              <p className="mt-3 text-[14px] font-semibold text-ember">{result.problems.length} {result.problems.length === 1 ? "row needs" : "rows need"} fixing. Fix {result.problems.length === 1 ? "it" : "them"}, then upload a file with just {result.problems.length === 1 ? "that row" : "those rows"}:</p>
+              <ul className="mt-2 max-h-[240px] divide-y divide-line overflow-y-auto rounded-field border border-line text-[13.5px]">
+                {result.problems.map((p) => (
+                  <li key={p.row} className="px-3 py-2">
+                    <span className="font-semibold text-navy">Row {p.row}{p.title ? ` · ${p.title}` : ""}</span>
+                    <span className="block text-ember">{p.error}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

@@ -7,6 +7,7 @@ import { formatGhs } from "./membership-plan";
 import { notifyTeam } from "./notify";
 import { expireQuotes } from "./quotes";
 import { SITE_URL } from "./site";
+import { runStockChecks } from "./stock-checks";
 import { alertEmailOf } from "./business-emails";
 
 // Follow-ups (issue #163, automatic deal recording B), run once a day by the scheduled job:
@@ -123,7 +124,9 @@ export async function runDailyJobs(now = new Date()) {
     const claimed = await db.conciergeDeal.updateMany({ where: { id: d.id, reminderSentAt: null }, data: { reminderSentAt: now } });
     if (claimed.count && (await sendDealReminder(d))) out.dealReminders++;
   }
-  return out;
+
+  // Items for sale unchanged for a month: "Still for sale?" (#224).
+  return { ...out, ...(await runStockChecks(now)) };
 }
 
 export type FollowUpAnswer = { ok: true } | { ok: false; error: string; field?: string; code: "invalid" | "not_found" | "answered" };
