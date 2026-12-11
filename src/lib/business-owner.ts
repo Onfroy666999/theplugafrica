@@ -15,7 +15,7 @@ const INCLUDE = {
   listingFee: true,
 };
 
-export const ownedBusiness = (u: Visitor) => db.business.findUnique({ where: { ownerId: u.id }, include: INCLUDE });
+export const ownedBusiness = (u: { id: string }) => db.business.findUnique({ where: { ownerId: u.id }, include: INCLUDE });
 
 export type OwnedBusiness = NonNullable<Awaited<ReturnType<typeof ownedBusiness>>>;
 

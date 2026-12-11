@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { AGREEMENT_VERSION, agreementHash } from "@/lib/agreement";
 import { ownedBusiness, onboarding } from "@/lib/business-owner";
+import { answerDealFor, recordDealFor, sendQuoteFor, setLeadStateFor, withdrawQuoteFor, type OwnDealResult } from "@/lib/owner-server";
 import { db } from "@/lib/db";
 import { LISTING_CATS, isConciergeCat, listsBusinesses } from "@/lib/directory";
 import { notifyOnboardingReady, notifyTeam } from "@/lib/notify";
@@ -12,19 +13,12 @@ import { storePhotos } from "@/lib/photo-upload";
 import { hit } from "@/lib/protect";
 import { isAllowedPhoto } from "@/lib/storage";
 import { getUser } from "@/lib/users";
-import { createDeal, feeForEmail, sendDealThanks, sendFeeEmail } from "@/lib/fee-server";
-import { businessRate, parseCedis } from "@/lib/fees";
 import { canStartListingFee, getListingFee } from "@/lib/listing-fee";
-import { formatGhs } from "@/lib/membership-plan";
 import { disableSubscription, initializeSubscription, listingFeeReady, listingPlanCode, manageLink } from "@/lib/paystack";
 import { abs } from "@/lib/site";
-import { respondToReportedDeal } from "@/lib/follow-ups";
 import { setUpPayouts } from "@/lib/split-payments";
 import { AVAILABILITY } from "@/lib/availability";
 import { saveDetails, savePractical, savePriceList, type ExtrasResult } from "@/lib/listing-extras";
-import { QUOTE_DAYS, customerEmailOf, sendQuoteEmail } from "@/lib/quotes";
-import { token as randomToken } from "@/lib/fee-server";
-import { makeRef } from "@/lib/validation";
 import { deleteItem, saveItem, setItemStatus, type ItemResult } from "@/lib/sale-items-server";
 
 // The business owner's side of getting listed (issue #154). Every action checks, on the server, that the signed-in
@@ -205,74 +199,24 @@ export async function uploadOwnerPhotos(fd: FormData): Promise<{ ok: true; paths
 
 // ---- The dashboard (issue #156) ----
 
-const DealSchema = z.object({
-  enquiryId: z.string().trim().min(1).max(40),
-  description: z.string().trim().min(3, "Say what the deal is for.").max(200),
-  value: z.string().trim().min(1, "Enter the agreed price.").max(30),
-});
+export type { OwnDealResult };
 
-export type OwnDealResult = { ok: true; fee: string; thanked: boolean } | { ok: false; error: string; field?: string };
-
-/**
- * The business records a deal with a customer who reached it through The Plug (a PLG- reference). Only the business
- * pays The Plug's fee on a direct deal (#144). The customer is emailed the summary to confirm, or to report an issue.
- */
+/** The business records a deal with a customer who reached it through The Plug (rules in owner-server.ts). */
 export async function recordOwnDeal(fd: FormData): Promise<OwnDealResult> {
   const o = await owner();
   if (!o) return GONE;
-  const b = o.business;
-  if (!["in_review", "verified"].includes(b.status)) return { ok: false, error: "You can record deals once your listing is on the site." };
-  const parsed = DealSchema.safeParse(Object.fromEntries(fd));
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message, field: String(parsed.error.issues[0].path[0]) };
-  const value = parseCedis(parsed.data.value);
-  if (!value) return { ok: false, error: "Enter the agreed price in cedis, for example 12000 or 12,000.50.", field: "value" };
-  const enquiry = await db.enquiry.findFirst({
-    where: { id: parsed.data.enquiryId, businessId: b.id },
-    select: { id: true, ref: true, name: true, email: true, phone: true, user: { select: { name: true, email: true, phone: true } } },
-  });
-  if (!enquiry) return { ok: false, error: "That lead isn't one of yours." };
-  if ((await hit(`owner-deals:${b.id}`, 3600)) > 20) return { ok: false, error: "You've recorded a lot of deals in the last hour. Please try again later." };
-
-  const deal = await createDeal({
-    kind: "direct",
-    requestId: null,
-    enquiryId: enquiry.id,
-    customerContact: { name: enquiry.name ?? enquiry.user?.name ?? "", email: enquiry.email ?? enquiry.user?.email ?? null, phone: enquiry.phone ?? enquiry.user?.phone ?? null },
-    businessId: b.id,
-    businessName: b.name,
-    description: parsed.data.description,
-    valuePesewas: value,
-    customerRate: 0,
-    businessRate: businessRate(),
-    customer: null,
-    business: { name: b.name, email: o.user.email, phone: b.phone },
-    recordedById: null,
-    recordedByBusiness: true,
-  });
-  const thanked = await sendDealThanks(deal.id);
-  const fee = deal.fees[0];
-  if (fee) {
-    const full = await feeForEmail(fee.id);
-    if (full) await sendFeeEmail(full);
-  }
-  notifyTeam(
-    `${b.name} recorded a deal: ${formatGhs(value)}`,
-    `${b.name} recorded a ${formatGhs(value)} deal on ${enquiry.ref} (${parsed.data.description}). ${thanked ? "The customer has been asked to confirm it." : "The customer has no email address, so they couldn't be asked to confirm it."}`,
-    "/admin/fees",
-  );
-  revalidatePath("/business");
-  return { ok: true, fee: fee ? formatGhs(fee.amountPesewas) : formatGhs(0), thanked };
+  const r = await recordDealFor(o, Object.fromEntries(fd));
+  if (r.ok) revalidatePath("/business");
+  return r;
 }
 
 /** The business marks a lead replied, closed (no deal), or new again. */
 export async function setLeadState(enquiryId: string, state: string): Promise<Result> {
   const o = await owner();
   if (!o) return GONE;
-  if (!["new", "replied", "closed"].includes(state)) return { ok: false, error: "Unknown status." };
-  const r = await db.enquiry.updateMany({ where: { id: String(enquiryId), businessId: o.business.id }, data: { businessState: state } });
-  if (!r.count) return { ok: false, error: "That lead isn't one of yours." };
-  revalidatePath("/business");
-  return { ok: true };
+  const r = await setLeadStateFor(o, enquiryId, state);
+  if (r.ok) revalidatePath("/business");
+  return r;
 }
 
 export type CheckoutResult = { ok: true; url: string } | { ok: false; error: string };
@@ -322,74 +266,29 @@ export async function listingCardLink(): Promise<CheckoutResult> {
 
 // ---- Quotes and customer-reported deals (issues #162, #163) ----
 
-const QuoteSchema = z.object({
-  enquiryId: z.string().trim().min(1).max(40),
-  description: z.string().trim().min(3, "Say what the quote is for.").max(200),
-  details: z.string().trim().max(2000).optional().transform((v) => v || null),
-  value: z.string().trim().min(1, "Enter the price.").max(30),
-  days: z.coerce.number().int().refine((d) => (QUOTE_DAYS as readonly number[]).includes(d), "Choose how long the quote is valid."),
-});
-
-/**
- * The business sends a quote to someone who contacted it through The Plug. The customer gets an email link to accept
- * (the deal is then recorded automatically) or decline. A new quote on the same lead replaces an open one.
- */
+/** The business sends a quote to someone who contacted it through The Plug (rules in owner-server.ts). */
 export async function sendQuote(fd: FormData): Promise<Result> {
   const o = await owner();
   if (!o) return GONE;
-  const b = o.business;
-  if (!["in_review", "verified"].includes(b.status)) return { ok: false, error: "You can send quotes once your listing is on the site." };
-  const parsed = QuoteSchema.safeParse(Object.fromEntries(fd));
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message, field: String(parsed.error.issues[0].path[0]) };
-  const value = parseCedis(parsed.data.value);
-  if (!value) return { ok: false, error: "Enter the price in cedis, for example 1200 or 1,200.50.", field: "value" };
-  const e = await db.enquiry.findFirst({ where: { id: parsed.data.enquiryId, businessId: b.id }, select: { id: true, email: true, user: { select: { email: true } }, _count: { select: { deals: true } } } });
-  if (!e) return { ok: false, error: "That lead isn't one of yours." };
-  if (e._count.deals) return { ok: false, error: "A deal is already recorded for this lead." };
-  if (!customerEmailOf(e)) return { ok: false, error: "This customer didn't leave an email address, so we can't send them a quote. Record the deal instead once you agree." };
-  if ((await hit(`owner-quotes:${b.id}`, 3600)) > 30) return { ok: false, error: "You've sent a lot of quotes in the last hour. Please try again later." };
-
-  const q = await db.$transaction(async (tx) => {
-    await tx.quote.updateMany({ where: { enquiryId: e.id, status: "sent" }, data: { status: "withdrawn" } });
-    return tx.quote.create({
-      data: {
-        ref: makeRef("QTE"),
-        token: randomToken(),
-        businessId: b.id,
-        enquiryId: e.id,
-        description: parsed.data.description,
-        details: parsed.data.details,
-        pricePesewas: value,
-        validUntil: new Date(Date.now() + parsed.data.days * 86_400_000),
-      },
-    });
-  });
-  if (!(await sendQuoteEmail(q.id))) {
-    await db.quote.update({ where: { id: q.id }, data: { status: "withdrawn" } });
-    return { ok: false, error: "The email to your customer didn't send. Please try again in a minute." };
-  }
-  await db.enquiry.updateMany({ where: { id: e.id, businessState: "new" }, data: { businessState: "replied" } });
-  revalidatePath("/business/leads");
-  return { ok: true };
+  const r = await sendQuoteFor(o, Object.fromEntries(fd));
+  if (r.ok) revalidatePath("/business/leads");
+  return r;
 }
 
 /** Withdraws an open quote (e.g. sent by mistake). */
 export async function withdrawQuote(quoteId: string): Promise<Result> {
   const o = await owner();
   if (!o) return GONE;
-  const r = await db.quote.updateMany({ where: { id: String(quoteId), businessId: o.business.id, status: "sent" }, data: { status: "withdrawn" } });
-  if (!r.count) return { ok: false, error: "That quote can't be withdrawn: it's been answered, has expired or isn't yours." };
-  revalidatePath("/business/leads");
-  return { ok: true };
+  const r = await withdrawQuoteFor(o, quoteId);
+  if (r.ok) revalidatePath("/business/leads");
+  return r;
 }
 
 /** The business confirms (fee due) or disputes (team told) a deal its customer reported after a follow-up. */
 export async function answerReportedDeal(dealId: string, response: string, note = ""): Promise<Result> {
   const o = await owner();
   if (!o) return GONE;
-  if (response !== "confirmed" && response !== "disputed") return { ok: false, error: "Unknown answer." };
-  const b = o.business;
-  const r = await respondToReportedDeal(String(dealId), b.id, response, String(note), { name: b.name, email: o.user.email, phone: b.phone });
+  const r = await answerDealFor(o, dealId, response, note);
   if (r.ok) revalidatePath("/business");
   return r;
 }
