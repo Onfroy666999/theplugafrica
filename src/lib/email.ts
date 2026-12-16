@@ -8,7 +8,8 @@ const API = process.env.EMAIL_API_URL || "https://api.resend.com/emails";
 
 export const emailEnabled = () => Boolean(process.env.RESEND_API_KEY);
 
-export type Email = { to: string | string[]; subject: string; text: string; html: string; replyTo?: string };
+/** `attachments`: files as base64 (Resend's format), e.g. the data export (issue #227). */
+export type Email = { to: string | string[]; subject: string; text: string; html: string; replyTo?: string; attachments?: { filename: string; content: string }[] };
 
 /** Sends one email. Never throws: a failed email must not break the form that triggered it. */
 export async function sendEmail(e: Email): Promise<boolean> {
@@ -25,6 +26,7 @@ export async function sendEmail(e: Email): Promise<boolean> {
         text: e.text,
         html: e.html,
         ...(e.replyTo && { reply_to: e.replyTo }),
+        ...(e.attachments?.length && { attachments: e.attachments }),
       }),
     });
     // Log the status only: no addresses or message contents in the logs.

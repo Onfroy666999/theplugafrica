@@ -13,6 +13,7 @@ import { VIEW_AS_COOKIE } from "@/lib/business-owner";
 import { parseImages } from "@/lib/data";
 import { notifyBusinessVerified, notifyTeam } from "@/lib/notify";
 import { db } from "@/lib/db";
+import { pushTo } from "@/lib/push";
 import { clear, hit, unhit, visitorId } from "@/lib/protect";
 import { storePhotos } from "@/lib/photo-upload";
 import { claimSecondStep } from "@/lib/two-step";
@@ -264,6 +265,8 @@ export async function setBusinessStatus(id: string, status: string) {
 
 /** The first time a business with an owner becomes Verified, email the owner (issue #154). Once only. */
 async function tellOwnerIfVerified(id: string) {
+  // When it first became Verified: the daily job tells people in its city about it (issue #227).
+  await db.business.updateMany({ where: { id, status: "verified", verifiedAt: null }, data: { verifiedAt: new Date() } });
   const b = await db.business.findUnique({ where: { id }, select: { name: true, slug: true, status: true, verifiedEmailedAt: true, owner: { select: { email: true } } } });
   if (!b || b.status !== "verified" || !b.owner || b.verifiedEmailedAt) return;
   const claimed = await db.business.updateMany({ where: { id, verifiedEmailedAt: null }, data: { verifiedEmailedAt: new Date() } });
@@ -321,7 +324,16 @@ export async function updateInbox(kind: InboxKind, id: string, patch: { status?:
   }
   if (patch.notes !== undefined) data.notes = patch.notes.trim().slice(0, 4000) || null;
   if (kind === "enquiry") await db.enquiry.update({ where: { id }, data });
-  if (kind === "concierge") await db.conciergeRequest.update({ where: { id }, data });
+  if (kind === "concierge") {
+    const r = await db.conciergeRequest.update({ where: { id }, data, select: { ref: true, userId: true, status: true } });
+    // The person who asked hears when their request moves on (issue #227).
+    if (data.status && data.status !== before.status && (r.status === "in_progress" || r.status === "done"))
+      await pushTo(r.userId, "replies", {
+        title: r.status === "done" ? "Your concierge request is done" : "A concierge is on your request",
+        body: `${r.ref}: ${r.status === "done" ? "marked done. Tell us how it went." : "now in progress. We'll keep you posted."}`,
+        url: "/requests",
+      });
+  }
   if (kind === "waitlist") await db.waitlistEntry.update({ where: { id }, data });
   if (kind === "contact") await db.contactMessage.update({ where: { id }, data });
   const label = (v: string) => cfg.statuses.find((x) => x.value === v)?.label ?? v;
