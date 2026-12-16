@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { AccountPanel } from "@/components/account/AccountShell";
+import { ReviewTagList } from "@/components/market/ReviewTags";
 import { businessReviews } from "@/lib/business-dashboard";
 import { requireOwner } from "@/lib/business-owner";
+import { reviewTagLabels } from "@/lib/review-tags";
 import { dateFmt, PageTitle, Stars } from "../parts";
 
 /** Reviews (issue #156): what customers said, once approved by The Plug's team. */
@@ -21,7 +23,8 @@ export default async function Reviews() {
             {reviews.map((r) => (
               <li key={r.id} className="py-4 first:pt-0 last:pb-0">
                 <Stars n={r.rating} />
-                <p className="mt-1.5 text-[15px] leading-relaxed">&ldquo;{r.body}&rdquo;</p>
+                {r.tags.length > 0 && <ReviewTagList tags={reviewTagLabels(r.tags)} className="mt-2" />}
+                {r.body && <p className="mt-1.5 text-[15px] leading-relaxed">&ldquo;{r.body}&rdquo;</p>}
                 <p className="mt-1.5 text-[13px] text-navy/65">
                   {r.name} · {dateFmt.format(r.createdAt)} · <span className="font-mono">{r.ref}</span>
                 </p>

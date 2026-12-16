@@ -120,7 +120,7 @@ export async function businessOverview(businessId: string, now = new Date()) {
     db.conciergeFee.findMany({ where: { party: "business", status: "due", deal: { businessId } }, select: { amountPesewas: true } }),
     db.enquiry.count({ where: { businessId, businessState: "new", deals: { none: {} } } }),
     db.enquiry.findFirst({ where: { businessId, businessState: "new", deals: { none: {} } }, orderBy: { createdAt: "asc" }, select: { name: true, createdAt: true } }),
-    db.review.findMany({ where: { businessId, status: "approved" }, orderBy: { createdAt: "desc" }, take: 2, select: { id: true, name: true, rating: true, body: true, ref: true, createdAt: true } }),
+    db.review.findMany({ where: { businessId, status: "approved" }, orderBy: { createdAt: "desc" }, take: 2, select: { id: true, name: true, rating: true, body: true, tags: true, ref: true, createdAt: true } }),
     db.conciergeDeal.count({ where: { businessId, businessStatus: "awaiting" } }),
   ]);
   const months = Array.from({ length: 6 }, (_, i) => {
@@ -155,4 +155,4 @@ export async function businessBadges(businessId: string) {
 }
 
 export const businessReviews = (businessId: string) =>
-  db.review.findMany({ where: { businessId, status: "approved" }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, name: true, rating: true, body: true, ref: true, response: true, createdAt: true } });
+  db.review.findMany({ where: { businessId, status: "approved" }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, name: true, rating: true, body: true, tags: true, ref: true, response: true, createdAt: true } });

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AccountPanel } from "@/components/account/AccountShell";
+import { ReviewTagList } from "@/components/market/ReviewTags";
 import { LinkButton } from "@/components/ui/Button";
 import { businessOverview } from "@/lib/business-dashboard";
 import { onboarding, type OwnedBusiness } from "@/lib/business-owner";
@@ -7,6 +8,7 @@ import { describeListingFee, listingFeePaid } from "@/lib/listing-fee";
 import { formatGhs } from "@/lib/membership-plan";
 import { viewsSummary } from "@/lib/listing-views";
 import { listingFeeReady, listingPlanCode, planPrice } from "@/lib/paystack";
+import { reviewTagLabels } from "@/lib/review-tags";
 import { dateFmt, PageTitle, SalesChart, Stars, StatTile } from "./parts";
 
 function greeting(now = new Date()) {
@@ -119,7 +121,8 @@ export async function Overview({ b, viewing }: { b: OwnedBusiness; viewing: bool
             {o.reviews.map((r) => (
               <div key={r.id} className="rounded-card border border-line p-4">
                 <Stars n={r.rating} />
-                <p className="mt-2 text-[14.5px] leading-relaxed">&ldquo;{r.body}&rdquo;</p>
+                {r.tags.length > 0 && <ReviewTagList tags={reviewTagLabels(r.tags)} className="mt-2" />}
+                {r.body && <p className="mt-2 text-[14.5px] leading-relaxed">&ldquo;{r.body}&rdquo;</p>}
                 <p className="mt-2 text-[13px] text-navy/65">
                   {r.name} · {dateFmt.format(r.createdAt)} · <span className="font-mono">{r.ref}</span>
                 </p>
