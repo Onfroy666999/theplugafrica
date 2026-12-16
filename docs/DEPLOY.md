@@ -172,6 +172,21 @@ This address goes into share previews, the sitemap, invite links and the admin l
 - `https://theplugafrica.org/robots.txt` lists `Sitemap: https://theplugafrica.org/sitemap.xml`.
 - A share preview (WhatsApp, for example) shows the new address.
 
+## Part H: Photo storage on Cloudflare R2 (issue #223)
+
+Uploaded photos are stored in an R2 bucket and served from `photos.theplugafrica.org`. Cloudflare caches them there, and R2 doesn't charge for downloads. Do these two steps **before** the release that contains #223 is deployed: a deploy fails if `wrangler.jsonc` names a bucket that doesn't exist.
+
+1. **Create the bucket** (Kenneth's Cloudflare account): R2 Object Storage › Create bucket. Name: `theplugafrica-photos`. Location: Automatic. Default storage class: Standard.
+2. **Make it public on our domain:** open the bucket › Settings › Custom Domains › Add › `photos.theplugafrica.org` › Connect. Cloudflare adds the DNS record itself. Leave the `r2.dev` address **disabled**.
+
+That's all: both Workers already have the `PHOTOS` binding and `PHOTOS_URL` in `wrangler.jsonc`. Staging and production share the bucket, as they share the database.
+
+**Check it:** in the admin, upload a photo to any business. Its address should start with `https://photos.theplugafrica.org/uploads/`, and it should load.
+
+**Older photos:** photos uploaded before R2 stay in Supabase Storage and keep working. An owner can move them: Admin › Site photos › "Move older photos to R2". It copies each photo, then updates every saved address. The Supabase copies are kept; delete the bucket's files in Supabase later, once the site has been checked.
+
+**Costs:** 10 GB of storage is free each month, then about $0.015 per GB. Photos are made smaller in the browser before upload (about 2000 px on the longest side, a few hundred KB), so a seller with 300 items and 12 photos each uses roughly 1 GB.
+
 ## Troubleshooting
 
 - **"A DNS record already exists" when adding a custom domain:** delete that record in Cloudflare › DNS (usually a Namecheap parking record), then add the domain again.

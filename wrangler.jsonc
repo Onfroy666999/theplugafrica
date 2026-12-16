@@ -20,7 +20,11 @@
   "workers_dev": false,
   "preview_urls": false,
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "theplugafrica" }],
-  "vars": { "SITE_ENV": "production" },
+  "vars": { "SITE_ENV": "production", "PHOTOS_URL": "https://photos.theplugafrica.org" },
+  // Uploaded photos (#223): R2 bucket `theplugafrica-photos` in Kenneth's account, public through its custom domain
+  // photos.theplugafrica.org (PHOTOS_URL). Shared by staging and production, like the database. Create the bucket and
+  // the domain before deploying this: a deploy fails when a bound bucket doesn't exist (docs/DEPLOY.md, Part H).
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "theplugafrica-photos" }],
   // The daily job (issue #163): follow-ups, deal reminders, expiring quotes. 08:00 in Accra (UTC). Production only,
   // because staging shares the database: running it on both would email every customer twice.
   "triggers": { "crons": ["0 8 * * *"] },
@@ -33,7 +37,8 @@
       "preview_urls": false,
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "theplugafrica-staging" }],
       "images": { "binding": "IMAGES" },
-      "vars": { "SITE_ENV": "staging" },
+      "vars": { "SITE_ENV": "staging", "PHOTOS_URL": "https://photos.theplugafrica.org" },
+      "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "theplugafrica-photos" }],
       "triggers": { "crons": [] },
       // Hyperdrive config `theplugafrica-staging-db` in Kenneth's account (Supabase staging, Session pooler)
       // localConnectionString: a placeholder (no password) that `opennextjs-cloudflare deploy` needs while it briefly
