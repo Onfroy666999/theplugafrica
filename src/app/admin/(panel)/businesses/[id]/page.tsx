@@ -5,7 +5,7 @@ import { parseImages } from "@/lib/data";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { describeListingFee } from "@/lib/listing-fee";
-import { adminDeleteItem, adminSaveDetails, adminSaveItem, adminSavePractical, adminSavePriceList, adminSetItemStatus, uploadImages, viewAsBusiness } from "@/app/admin/actions";
+import { adminAnswerStillForSale, adminCopyItem, adminDeleteItem, adminImportItems, adminSaveDetails, adminSaveItem, adminSavePractical, adminSavePriceList, adminSetItemStatus, uploadImages, viewAsBusiness } from "@/app/admin/actions";
 import { loadItems } from "@/lib/sale-items-server";
 import { ListingExtras } from "@/components/business/ListingExtras";
 import { loadExtras } from "@/lib/listing-extras";
@@ -119,6 +119,9 @@ export default async function EditBusiness({ params, searchParams }: { params: P
             items: {
               save: adminSaveItem.bind(null, b.id),
               setStatus: adminSetItemStatus.bind(null, b.id),
+              copy: adminCopyItem.bind(null, b.id),
+              still: adminAnswerStillForSale.bind(null, b.id),
+              import: adminImportItems.bind(null, b.id),
               ...(can(admin.role, "delete") && { remove: adminDeleteItem.bind(null, b.id) }),
               upload: uploadImages,
             },

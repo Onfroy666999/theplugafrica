@@ -90,7 +90,7 @@ A card: `slug`, `name`, `category`, `kind`, `city`, `area`, `blurb`, `status` (`
 
 ### `GET /api/v1/listings/{slug}`
 - `listing`: the card's fields plus `images[]`, `about`, `responds`, `languages[]`, `availability`, `contact` (`direct`, or `concierge` when the business is reached through The Plug only), `services[]`, `credentials[]`, `facts[]` (`label`, `value`), `hours` (`days`, `summary[]`, `openNow`, `openText`) or null, `payments[]`, `areasServed`, `sinceYear`, `prices[]`
-- `reviews[]`: approved reviews, newest first
+- `reviews[]`: approved reviews, newest first: `name`, `rating`, `body` (may be empty when tags were chosen), `tags[]` (labels, #219), `date`, `response`
 - `items[]`: items for sale, cover photo only
 
 An old address of a renamed business still answers.
@@ -102,6 +102,9 @@ An old address of a renamed business still answers.
 Items of one kind from every seller. `kind` is required. Also `q`, `city`, `verified=true`, `priceMin`, `priceMax`, `sort` (the kind's `sorts`; default `newest`), `f.<key>` (the kind's questions), `page`, `limit`.
 
 Returns `kind`, `results[]` (each with its `seller`), `paging` and `filters`.
+
+### `GET /api/v1/review-tags`
+`tags[]`: `key` and `label` of the quick tags a review can carry ("On time", "Fair price"…). Send keys, show labels. New tags are only ever added at the end.
 
 ### `GET /api/v1/emergency`
 `contacts[]`: only numbers the team has verified, each with `source`, `sourceUrl` and `verifiedAt`. `providers[]`: private providers in the Emergency category. `city` narrows both; nationwide numbers are always included.
@@ -144,7 +147,7 @@ Each answers 201 with a reference code. In the bodies, `name`, `phone` and `emai
 
 **`POST /api/v1/concierge-requests`**, body `{ "category", "city", "details", "when", "service"?, "listing"? (a business's slug), "name"?, "phone"?, "email"? }` plus the same where and when. Answers `{ ref }` (`CNC-…`).
 
-**`POST /api/v1/listings/{slug}/reviews`**, body `{ "ref", "rating" (1 to 5), "body" (20+ characters), "name"? }`. `ref` is the reference from contacting that business; one review per reference. Answers `{ ref, status: "awaiting_approval" }`. Errors: `ref_unknown`, `ref_used` (409).
+**`POST /api/v1/listings/{slug}/reviews`**, body `{ "ref", "rating" (1 to 5), "body"?, "tags"? (keys from `GET /review-tags`), "name"? }`. Without tags, `body` needs 20+ characters; with at least one tag it is optional (#219). `ref` is the reference from contacting that business; one review per reference. Answers `{ ref, status: "awaiting_approval" }`. Errors: `ref_unknown`, `ref_used` (409).
 
 **`POST /api/v1/contact-messages`**, body `{ "topic", "message", … }`: a message to the team. Answers `{ ref }` (`MSG-…`).
 
@@ -154,14 +157,69 @@ The fixed choices (`serviceModes`, `timesOfDay`, `contactTopics`) are in `forms`
 
 **`GET /api/v1/me/requests`**: `{ results[] }`, newest first: `ref`, `kind` (`concierge`, `request`, `contact`), `title`, `detail`, `status`, `tone` (`progress`, `ok`, `neutral`), `date`, `listingSlug`, `url`.
 
+**`GET /api/v1/me/prompts`** (#219): what to ask the person about, newest contact first: `{ results[] }` with `ref`, `ask` (`went_ahead`: "Did you go ahead with them?", for contacts 3 to 30 days old with no answer, or "not yet" a week ago; `review`: "How was it?", for contacts they went ahead with and haven't reviewed), `contactedAt` and `listing` (a card). Example businesses never appear. Show one at a time.
+
+**`POST /api/v1/me/prompts/{ref}`**, body `{ "answer": "yes" | "talking" | "no" | "hide", "description"?, "value"? }`. `yes` needs what the deal was for and the price agreed in cedis, and records the deal exactly as the follow-up email's page does (the business confirms it before any fee is due); it also stops the follow-up emails. `talking` asks again in a week, `no` and `hide` stop asking. Errors: `invalid` (422), `already_answered` (409), `not_found`.
+
 **`GET /api/v1/me/payments`**: The Plug's own fees on the person's concierge requests: `ref`, `status` (`due`, `paid`), `amount`, `description`, `businessName`, `date`, `payUrl` (open in the browser to pay; null once paid).
 
 Not in the API, on purpose: paying, the concierge membership, deal and quote pages. They run through Paystack on the website; the app opens the link. Before selling the membership inside the apps, check Apple's and Google's rules on in-app purchases.
 
+### Business mode (signed in, owners only, #221)
+
+For people who own a business on The Plug. The business always comes from the signed-in person, never from the request. Someone without a business gets **404 `not_an_owner`** on every route here, which the app reads as "no business mode". A customer's phone number or email is never in these answers: leads and deals carry a name only. Owner actions that are refused answer **422 `invalid`** with `message` and, when it's about one input, `field`.
+
+**`GET /api/v1/business`**: the business and its Today screen.
+- `business`: `name`, `slug`, `image`, `status`, `statusLabel`, `verified`, `live`, `availability { value, label, short }`, `completeness { percent, next { key, label, hint } | null }`, `listingFee` (a sentence), `onboarding { done, total, steps }`, `prices`, `items`, `sells[]` (the kinds of item it sells: `key`, `one`, `many`; empty for a business that sells none), `url`, and `links` (`dashboard`, `page`, `prices`, `fees`, `settings`: website pages the app opens).
+- `month`: `label`, `deals` (money), `change` (% on last month, or null), `previousLabel`, `bars[]` (six months, `label` and `pesewas`).
+- `last30`: `views`, `viewsChange`, `leads`, `deals`.
+- `badges`: `newLeads`, `feesDue`, `toConfirm`.
+- `needs`: `toConfirm[]` (deals, as below), `newLeads { count, names, oldestAt }`, `stillForSale { count, items[] }` (up to three items, as below), `feesDue { count, total, first }`.
+
+**`POST /api/v1/business/availability`**, body `{ "availability": "available" | "limited" | "unavailable" }`: shown on the listing at once.
+
+**`GET /api/v1/business/leads`**: `{ results[] }`, newest first: `id`, `ref`, `via` (`contact`, `request`, `concierge`), `name`, `summary`, `when`, `createdAt`, `state` (`new`, `replied`, `quoted`, `closed`, `deal`), `stateLabel`, `canQuote` (the customer left an email), `canRecord`, `canSetState`, `quote` (`id`, `status`, `price`, `validUntil`, …) and `deal` (`value`, `customerStatus`, `businessStatus`).
+
+**`POST /api/v1/business/leads/{id}/state`**, body `{ "state": "new" | "replied" | "closed" }`.
+
+**`POST /api/v1/business/leads/{id}/quote`**, body `{ "description", "value" (cedis), "days": 7 | 14 | 30, "details"? }`: emails the customer a link to accept or decline; replaces an open quote on the lead. **`POST /api/v1/business/quotes/{id}/withdraw`** withdraws an open one.
+
+**`POST /api/v1/business/leads/{id}/deal`**, body `{ "description", "value" (cedis) }`: records a deal already agreed. Answers `{ ok, fee, thanked }` (`thanked`: the customer was emailed to confirm).
+
+**`GET /api/v1/business/deals`**: `{ results[] }`, deals waiting for the business first: `id`, `kind`, `source`, `ref`, `description`, `value`, `customerName` (first name), `customerStatus`, `businessStatus`, `contactedAt`, `createdAt`, `rate { basisPoints, label }`, `feeWouldBe`, and `fee` (`amount`, `status`, `overdue`, `dueBy`, `paidAt`, `payUrl` while due).
+
+**`POST /api/v1/business/deals/{id}/answer`**, body `{ "response": "confirmed" | "disputed", "note"? }`: for a deal the customer reported. Confirming makes the fee due and emails its pay link; disputing needs a note and goes to the team.
+
+**`GET /api/v1/business/reviews`**: `{ summary { count, average, spread[] (stars, count), tags[] (key, label, count, most chosen first) }, results[] }`; approved reviews only.
+
+#### Stock (#224)
+
+For every business that sells items: cars, phones, furniture and any kind added later. The app builds its forms from `kinds`, exactly as the website does, so a new kind of item needs no app update.
+
+**`GET /api/v1/business/items`**: `{ kinds[], counts, max, items[], importUrl }`.
+- `kinds[]`: `key`, `one`, `many`, `title`, `fields[]` (`key`, `label`, `kind`: `choice` | `multi` | `yesno` | `number` | `text`, `required`, `quick` (asked when adding quickly), `options` for choices, `unit`/`min`/`max` for numbers, `max` for text, `yes` for yes/no, `hint`), `shots[]` (the guided photos in order; the first is the cover), `photoHint`, `maxPhotos` (12), `goodPhotos` (5).
+- `counts`: `all`, `shown`, `arriving`, `sold`, `hidden`, `stillForSale`. `max`: items a business may have (300).
+- `items[]`, newest first, sold and hidden ones too: `id`, `kind`, `title`, `specs[]`, `status` (`shown`, `arriving`, `sold`, `hidden`), `statusLabel`, `arrivesOn` (`YYYY-MM-DD` or null), `price`, `was` (money or null), `details` (answers by field key), `about`, `photos[] { path, url }`, `image`, `stillForSale` (waiting for an answer), `createdAt`, `url` (its public page while shown or arriving, else null).
+- `importUrl`: the website page where a seller uploads a spreadsheet (the app links to it).
+
+**`POST /api/v1/business/items`**: adds an item. Body: `{ "kind"` (when the business sells more than one), `"price"` (cedis), `"was"?`, `"about"?`, `"images": [path…]`, `"status"`, `"arrivesOn"?`, `"details": { … } }`. The required fields must be answered; the rest can wait. Answers `{ ok, id, item }`.
+
+**`GET`, `PATCH`, `DELETE /api/v1/business/items/{id}`**: one item; save the whole item (same body; this also answers "Still for sale?"); delete it.
+
+**`POST /api/v1/business/items/{id}/status`**, body `{ "status": "shown" | "arriving" | "sold" | "hidden", "arrivesOn"?: "YYYY-MM-DD" }`.
+
+**`POST /api/v1/business/items/{id}/copy`**: a new item with the same details, price and words, **without photos** and hidden until it has them. Answers `{ ok, id, item }`.
+
+**`POST /api/v1/business/items/{id}/still`**, body `{ "answer": "yes" | "sold" }`: the answer to "Still for sale?". Items on show and unchanged for 30 days are asked about once (by email and in `needs.stillForSale`); still unanswered 14 days later, they're hidden, never deleted.
+
+**`POST /api/v1/business/photos`**: `multipart/form-data` with up to 12 `files` (JPG, PNG or WebP, 6 MB each; shrink them on the phone first, to about 1600 px). Answers `{ ok, photos[] { path, url } }`: show `url`, send `path` back in an item's `images`. Limited to 30 uploads an hour per business, shared with the website.
+
+Editing the page and prices, the spreadsheet import, paying fees and the listing fee, and settings other than availability stay on the website for now (`business.links`).
+
 ## For developers
 
 - Code: routes in `src/app/api/v1/`, shapes in `src/lib/api.ts`. New fields go in the `...Out` functions there.
-- Tests: `tests/e2e/api.test.ts` (public routes) and `tests/e2e/api-account.test.ts` (signing in, account, saved) and `tests/e2e/api-requests.test.ts` (contact, requests, reviews, my requests).
-- Rules shared with the website's own actions live in `src/lib/account-server.ts` (deleting an account, saving a business), so they're written once.
+- Tests: `tests/e2e/api.test.ts` (public routes) and `tests/e2e/api-account.test.ts` (signing in, account, saved) and `tests/e2e/api-requests.test.ts` (contact, requests, reviews, my requests) and `tests/e2e/api-business.test.ts` (business mode).
+- Rules shared with the website's own actions live in `src/lib/account-server.ts` (deleting an account, saving a business) and `src/lib/owner-server.ts` (a business's leads, quotes, deals and availability), so they're written once. Business-mode shapes are in `src/lib/api-business.ts`.
 - The middleware skips `/api/`, so these routes carry the fixed security headers from `next.config.ts`.
 - The limit in the code costs one small database write per request. A Cloudflare rate limiting rule, `API v1 limit` (URI path starts with `/api/v1/`, per IP, Block; added 2026-12-08), stops a flood at the edge, before it reaches the Worker or the database. It is the one rule the Free plan allows, and it covers staging too (same domain).

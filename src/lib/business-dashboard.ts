@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "./db";
 import type { LeadState } from "./lead-states";
+import { REVIEW_TAGS } from "./review-tags";
 
 // What a business sees on its dashboard (issue #156, mockup G). Customers' phone numbers and email addresses are
 // never selected here: the business knows people by name and reference, and replies through the channel the customer
@@ -100,7 +101,7 @@ export const businessDeals = (businessId: string) =>
       id: true, kind: true, description: true, valuePesewas: true, businessRate: true, customerName: true, customerStatus: true, recordedByBusiness: true, createdAt: true,
       source: true, businessStatus: true, businessNote: true,
       request: { select: { ref: true } },
-      enquiry: { select: { ref: true } },
+      enquiry: { select: { ref: true, createdAt: true } },
       fees: { where: { party: "business" }, select: { id: true, ref: true, token: true, amountPesewas: true, status: true, sentAt: true, createdAt: true, paidAt: true } },
     },
   });
@@ -120,7 +121,7 @@ export async function businessOverview(businessId: string, now = new Date()) {
     db.conciergeFee.findMany({ where: { party: "business", status: "due", deal: { businessId } }, select: { amountPesewas: true } }),
     db.enquiry.count({ where: { businessId, businessState: "new", deals: { none: {} } } }),
     db.enquiry.findFirst({ where: { businessId, businessState: "new", deals: { none: {} } }, orderBy: { createdAt: "asc" }, select: { name: true, createdAt: true } }),
-    db.review.findMany({ where: { businessId, status: "approved" }, orderBy: { createdAt: "desc" }, take: 2, select: { id: true, name: true, rating: true, body: true, ref: true, createdAt: true } }),
+    db.review.findMany({ where: { businessId, status: "approved" }, orderBy: { createdAt: "desc" }, take: 2, select: { id: true, name: true, rating: true, body: true, tags: true, ref: true, createdAt: true } }),
     db.conciergeDeal.count({ where: { businessId, businessStatus: "awaiting" } }),
   ]);
   const months = Array.from({ length: 6 }, (_, i) => {
@@ -155,4 +156,15 @@ export async function businessBadges(businessId: string) {
 }
 
 export const businessReviews = (businessId: string) =>
-  db.review.findMany({ where: { businessId, status: "approved" }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, name: true, rating: true, body: true, ref: true, response: true, createdAt: true } });
+  db.review.findMany({ where: { businessId, status: "approved" }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, name: true, rating: true, body: true, tags: true, ref: true, response: true, createdAt: true } });
+
+/** The rating spread and how often customers chose each tag (#221), over every approved review. */
+export async function businessReviewSummary(businessId: string) {
+  const all = await db.review.findMany({ where: { businessId, status: "approved" }, select: { rating: true, tags: true } });
+  const spread = [5, 4, 3, 2, 1].map((stars) => ({ stars, count: all.filter((r) => r.rating === stars).length }));
+  const tags = REVIEW_TAGS.map((t) => ({ key: t.key, label: t.label, count: all.filter((r) => r.tags.includes(t.key)).length }))
+    .filter((t) => t.count > 0)
+    .sort((a, b) => b.count - a.count);
+  const average = all.length ? Math.round((all.reduce((s, r) => s + r.rating, 0) / all.length) * 10) / 10 : null;
+  return { count: all.length, average, spread, tags };
+}
