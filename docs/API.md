@@ -153,6 +153,18 @@ Each answers 201 with a reference code. In the bodies, `name`, `phone` and `emai
 
 The fixed choices (`serviceModes`, `timesOfDay`, `contactTopics`) are in `forms` of `GET /api/v1/categories`.
 
+### Settings, notifications and your data (signed in, #227)
+
+**`GET /api/v1/me/settings`**: `{ settings }` with `city` (one of the cities in `GET /categories`, or `null` for every city), `interests` (category keys) and `notifications`: `{ kinds: { replies, deals, followUps, newInCity, news, leads, reviews, stock }, quiet: { on, from, until } }`. Kinds are true or false; quiet hours are Ghana time (`"22:00"` to `"07:00"` by default) and may cross midnight. `leads`, `reviews` and `stock` only ever reach business owners.
+
+**`PATCH /api/v1/me/settings`**, body with any of `city`, `interests`, `notifications` (only the kinds or quiet-hour fields to change). Answers `{ settings }`. 400 `invalid` for an unknown city, category or kind, or a time not written `HH:MM`.
+
+**`POST /api/v1/me/devices`**, body `{ "token": "ExponentPushToken[…]", "platform": "ios" | "android" }`: this phone gets the person's push notifications. Send it after every sign-in and when the token changes; a token signed in to another account moves to this one. **`DELETE /api/v1/me/devices`**, body `{ "token" }`: call it when signing out.
+
+Pushes come through Expo's push service with `data.url`: an app path (`/requests`, `/leads`, `/listing/{slug}`…) to open, or a full `https://` address (a quote or deal page) to open in the browser. They go alongside emails, never instead of them, and only for kinds switched on. During quiet hours they wait and are sent within the hour after quiet hours end.
+
+**`POST /api/v1/me/export`**: emails the account's own address a copy of what The Plug holds about them, as a JSON file. Answers `{ sent: true, email }`; 429 `limited` when asked for in the last 24 hours, 503 `not_sent` when the email couldn't go (try later).
+
 ### My requests and payments (signed in)
 
 **`GET /api/v1/me/requests`**: `{ results[] }`, newest first: `ref`, `kind` (`concierge`, `request`, `contact`), `title`, `detail`, `status`, `tone` (`progress`, `ok`, `neutral`), `date`, `listingSlug`, `url`.

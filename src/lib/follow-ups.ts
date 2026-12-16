@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import { pushTo, pushToEmail } from "./push";
 import { layout, sendEmail } from "./email";
 import { addBusinessFee, createDeal, dealUrl, feeForEmail, sendFeeEmail, token } from "./fee-server";
 import { businessRate, parseCedis } from "./fees";
@@ -7,6 +8,7 @@ import { formatGhs } from "./membership-plan";
 import { notifyTeam } from "./notify";
 import { expireQuotes } from "./quotes";
 import { SITE_URL } from "./site";
+import { runCityNews } from "./city-news";
 import { runStockChecks } from "./stock-checks";
 import { alertEmailOf } from "./business-emails";
 
@@ -31,7 +33,7 @@ export const followUpUrl = (t: string) => `${SITE_URL}/follow-up/${t}`;
 const ago = (now: Date, days: number) => new Date(now.getTime() - days * DAY);
 
 const LEAD = {
-  id: true, ref: true, name: true, email: true, followUpToken: true,
+  id: true, ref: true, name: true, email: true, followUpToken: true, userId: true,
   user: { select: { email: true, name: true } },
   business: { select: { name: true } },
 } as const;
@@ -46,9 +48,12 @@ const eligible = {
   businessState: { not: "closed" },
 };
 
-async function sendFollowUp(e: { ref: string; name: string | null; email: string | null; followUpToken: string | null; user: { email: string; name: string | null } | null; business: { name: string } | null }, second: boolean) {
+async function sendFollowUp(e: { ref: string; name: string | null; email: string | null; followUpToken: string | null; userId?: string | null; user: { email: string; name: string | null } | null; business: { name: string } | null }, second: boolean) {
   const to = e.email ?? e.user?.email;
   if (!to || !e.followUpToken || !e.business) return false;
+  // In the app too (issue #227): Home shows the same question as a card.
+  const push = { title: `Did you go ahead with ${e.business.name}?`, body: "Tell us in a tap. It helps keep every business on The Plug honest.", url: "/" };
+  await (e.userId ? pushTo(e.userId, "followUps", push) : pushToEmail(to, "followUps", push));
   const first = (e.name ?? e.user?.name ?? "").split(" ")[0];
   const link = followUpUrl(e.followUpToken);
   return sendEmail({
@@ -125,8 +130,8 @@ export async function runDailyJobs(now = new Date()) {
     if (claimed.count && (await sendDealReminder(d))) out.dealReminders++;
   }
 
-  // Items for sale unchanged for a month: "Still for sale?" (#224).
-  return { ...out, ...(await runStockChecks(now)) };
+  // Items for sale unchanged for a month: "Still for sale?" (#224). Newly verified businesses: "New in Accra" (#227).
+  return { ...out, ...(await runStockChecks(now)), ...(await runCityNews(now)) };
 }
 
 export type FollowUpAnswer = { ok: true } | { ok: false; error: string; field?: string; code: "invalid" | "not_found" | "answered" };

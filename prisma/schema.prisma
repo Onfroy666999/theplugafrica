@@ -109,6 +109,10 @@ model Business {
   /// When the owner submitted the listing for review, and when they were told they're verified (#154).
   submittedAt         DateTime?
   verifiedEmailedAt   DateTime?
+  /// The first time it became Verified (issue #227), and when people in its city who are into its category were
+  /// told about it by push ("New in Accra"). Businesses verified before #227 have neither and are never announced.
+  verifiedAt          DateTime?
+  cityPushedAt        DateTime?
   waitlist            WaitlistEntry[]
   listingFee          ListingSubscription?
   /// Pay through The Plug (#167): the team's per-business switch (also needs SPLIT_PAYMENTS=on), and the business's
@@ -367,6 +371,13 @@ model User {
   googleSub      String?   @unique
   // Sessions signed before this time are refused ("sign out everywhere", account deletion).
   sessionsSince  DateTime  @default(now())
+  /// Chosen in the app (issue #227): the city they browse, and what they're into (category keys from directory.ts).
+  city           String?
+  interests      String[]  @default([])
+  /// Their notification switches and quiet hours, as the app sets them (src/lib/push-prefs.ts). Empty = the defaults.
+  notifyPrefs    Json?
+  /// When they last asked for a copy of their data (issue #227): at most once a day.
+  dataExportAt   DateTime?
 
   saved             SavedBusiness[]
   enquiries         Enquiry[]
@@ -374,6 +385,43 @@ model User {
   membership        Membership?
   business          Business?          @relation("BusinessOwner")
   appSessions       AppSession[]
+  pushDevices       PushDevice[]
+  pushMessages      PushMessage[]
+}
+
+/// A phone with the app that can be sent push notifications (issue #227): its Expo push token, for the account
+/// signed in on it. Signing out removes it; a token Expo reports as gone is deleted when a push fails.
+model PushDevice {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token      String   @unique
+  /// "ios" | "android"
+  platform   String
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// Every push notification (issue #227). Sent at once, or kept until the person's quiet hours end (`sendAfter`);
+/// the hourly job sends what's due. Sent ones are deleted after 30 days.
+model PushMessage {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The switch it belongs to (NOTIFY_KINDS in src/lib/push-prefs.ts).
+  kind      String
+  title     String
+  body      String
+  /// The app screen it opens, e.g. "/requests".
+  url       String?
+  createdAt DateTime  @default(now())
+  sendAfter DateTime  @default(now())
+  sentAt    DateTime?
+
+  @@index([sentAt, sendAfter])
+  @@index([userId])
 }
 
 /// A sign-in from the mobile app on one device (issue #213). The app holds a refresh token; only its hash is stored.

@@ -2,6 +2,7 @@ import "server-only";
 import { alertEmailOf } from "./business-emails";
 import { publicWhere } from "./data";
 import { db } from "./db";
+import { pushTo } from "./push";
 import { layout, sendEmail } from "./email";
 import { ghs } from "./prices";
 import { PUBLIC_ITEM_STATUSES, itemKind } from "./sale-items";
@@ -31,7 +32,7 @@ export async function runStockChecks(now = new Date()) {
   const sellers = await db.business.findMany({
     where: { ...publicWhere(), saleItems: { some: stale } },
     take: BATCH,
-    select: { id: true, name: true, alertEmail: true, owner: { select: { email: true } } },
+    select: { id: true, name: true, alertEmail: true, ownerId: true, owner: { select: { email: true } } },
   });
   for (const b of sellers) {
     const items = await db.saleItem.findMany({ where: { businessId: b.id, ...stale }, orderBy: { updatedAt: "asc" }, select: { id: true, kind: true, title: true, pricePesewas: true } });
@@ -39,6 +40,7 @@ export async function runStockChecks(now = new Date()) {
     const claimed = await db.saleItem.updateMany({ where: { id: { in: items.map((i) => i.id) }, askedAt: null }, data: { askedAt: now } });
     if (!claimed.count) continue;
     out.itemsAsked += claimed.count;
+    await pushTo(b.ownerId, "stock", { title: items.length === 1 ? `Is your ${items[0].title} still for sale?` : `Are these ${items.length} items still for sale?`, body: "Tap to answer. Unanswered items are hidden in 14 days.", url: "/stock" });
     const to = alertEmailOf(b);
     if (!to) continue;
     const n = items.length;

@@ -87,6 +87,19 @@ export async function emails(until: (e: Email[]) => boolean = () => true, timeou
 }
 export const clearEmails = () => fetch(MAIL, { method: "DELETE" });
 
+/** Push notifications sent to the stand-in Expo push service (issue #227). */
+export type PushSent = { to: string; title: string; body: string; data: { url?: string } };
+const PUSH = "http://localhost:4599/__push";
+export async function pushes(until: (p: PushSent[]) => boolean = () => true, timeoutMs = 10_000): Promise<PushSent[]> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    const list = (await (await fetch(PUSH)).json()) as PushSent[];
+    if (until(list) || Date.now() > end) return list;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+export const clearPushes = () => fetch(PUSH, { method: "DELETE" });
+
 /** Signs in through the real sign-in action. */
 export async function signIn(email: string, password: string, ip: string) {
   return act("login", [undefined, form({ email, password }, { human: false })], { at: "/admin/login", ip });

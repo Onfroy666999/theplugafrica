@@ -37,11 +37,30 @@ export default async function setup() {
   if (!existsSync(".next/server/server-reference-manifest.json")) throw new Error("Run `npm run build` before the end-to-end tests.");
 
   // Stand-in email provider: POST /emails records a message, GET /__emails lists them, DELETE /__emails clears them.
+  // The same server stands in for Expo's push service (issue #227): POST /push records the messages (a token with
+  // "Gone" in it answers DeviceNotRegistered), GET /__push lists them, DELETE /__push clears them.
   const emails: unknown[] = [];
+  const pushes: { to: string; title: string; body: string; data: Record<string, unknown> }[] = [];
   const mail = http.createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
+      if (req.url?.startsWith("/push") || req.url === "/__push") {
+        if (req.method === "POST") {
+          let batch: typeof pushes = [];
+          try {
+            batch = JSON.parse(body);
+          } catch {}
+          pushes.push(...batch);
+          const data = batch.map((m) => (m.to.includes("Gone") ? { status: "error", details: { error: "DeviceNotRegistered" } } : { status: "ok", id: "e2e" }));
+          return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ data }));
+        }
+        if (req.method === "DELETE") {
+          pushes.length = 0;
+          return res.writeHead(204).end();
+        }
+        return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(pushes));
+      }
       if (req.method === "POST") {
         try {
           emails.push(JSON.parse(body));
@@ -154,6 +173,7 @@ export default async function setup() {
         NODE_ENV: "production",
         RESEND_API_KEY: "e2e-test-key",
         EMAIL_API_URL: `http://localhost:${MAIL_PORT}/emails`,
+        EXPO_PUSH_URL: `http://localhost:${MAIL_PORT}/push`,
         NOTIFY_EMAIL: "team@example.test",
         TURNSTILE_SECRET_KEY: "",
         PAYSTACK_SECRET_KEY: PAYSTACK_TEST_KEY,

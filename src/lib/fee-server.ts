@@ -1,6 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import { db } from "./db";
+import { pushTo, pushToEmail } from "./push";
 import { layout, sendEmail } from "./email";
 import { feeAmount, percentLabel } from "./fees";
 import { formatGhs } from "./membership-plan";
@@ -101,7 +102,7 @@ export const dealRef = (d: { request: { ref: string } | null; enquiry: { ref: st
 export async function sendDealThanks(dealId: string) {
   const d = await db.conciergeDeal.findUnique({
     where: { id: dealId },
-    include: { fees: { where: { party: "customer", status: { in: ["due", "paid"] } } }, request: { select: { ref: true } }, enquiry: { select: { ref: true } } },
+    include: { fees: { where: { party: "customer", status: { in: ["due", "paid"] } } }, request: { select: { ref: true, userId: true } }, enquiry: { select: { ref: true, userId: true } } },
   });
   if (!d?.customerEmail || !d.customerToken) return false;
   const fee = d.fees[0];
@@ -129,6 +130,10 @@ export async function sendDealThanks(dealId: string) {
     }),
   });
   if (sent) await db.conciergeDeal.update({ where: { id: d.id }, data: { thanksSentAt: new Date() } });
+  // And in the app (issue #227); confirming happens on the deal's page.
+  const push = { title: `Is this right? Your deal with ${d.businessName}`, body: `${d.description}, ${formatGhs(d.valuePesewas)}. Confirm it, or tell us if something's wrong.`, url: dealUrl(d.customerToken) };
+  const userId = d.enquiry?.userId ?? d.request?.userId;
+  await (userId ? pushTo(userId, "deals", push) : pushToEmail(d.customerEmail, "deals", push));
   return sent;
 }
 
