@@ -8,7 +8,7 @@ import { z } from "zod";
 import { endSession, getAdmin, requireAdmin, startSession } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { saveDetails, savePractical, savePriceList, type ExtrasResult } from "@/lib/listing-extras";
-import { deleteItem, saveItem, setItemStatus, type ItemResult } from "@/lib/sale-items-server";
+import { answerStillForSale, copyItem, deleteItem, importItems, saveItem, setItemStatus, type ImportResult, type ItemResult } from "@/lib/sale-items-server";
 import { VIEW_AS_COOKIE } from "@/lib/business-owner";
 import { parseImages } from "@/lib/data";
 import { notifyBusinessVerified, notifyTeam } from "@/lib/notify";
@@ -561,6 +561,33 @@ export async function adminSetItemStatus(id: string, itemId: string, status: str
   if (!t) return { ok: false, error: "This business was deleted." };
   const r = await setItemStatus(t.b.id, itemId, status);
   if (r.ok) await itemsDone(t, `Marked an item for sale as ${status}`, r.id);
+  return r;
+}
+
+export async function adminCopyItem(id: string, itemId: string): Promise<ItemResult> {
+  const t = await extrasTarget(id);
+  if (!t) return { ok: false, error: "This business was deleted." };
+  const r = await copyItem(t.b.id, itemId);
+  if (r.ok) await itemsDone(t, "Copied an item for sale", r.id);
+  return r;
+}
+
+export async function adminAnswerStillForSale(id: string, itemId: string, answer: string): Promise<ItemResult> {
+  const t = await extrasTarget(id);
+  if (!t) return { ok: false, error: "This business was deleted." };
+  const r = await answerStillForSale(t.b.id, itemId, answer);
+  if (r.ok) await itemsDone(t, answer === "sold" ? "Marked an item for sale as sold" : "Confirmed an item is still for sale", r.id);
+  return r;
+}
+
+export async function adminImportItems(id: string, kind: string, csv: string): Promise<ImportResult> {
+  const t = await extrasTarget(id);
+  if (!t) return { ok: false, error: "This business was deleted." };
+  const r = await importItems(t.b.id, String(kind), String(csv));
+  if (r.ok && r.added) {
+    await audit(t.admin, "business.update", `Imported ${r.added} items for sale for ${t.b.name}`, { type: "business", id: t.b.id });
+    revalidatePath(`/admin/businesses/${t.b.id}`);
+  }
   return r;
 }
 
