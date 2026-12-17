@@ -172,6 +172,21 @@ This address goes into share previews, the sitemap, invite links and the admin l
 - `https://theplugafrica.org/robots.txt` lists `Sitemap: https://theplugafrica.org/sitemap.xml`.
 - A share preview (WhatsApp, for example) shows the new address.
 
+## Part H: Photo storage on Cloudflare R2 (issue #223)
+
+Uploaded photos are stored in an R2 bucket and served from `photos.theplugafrica.org`. Cloudflare caches them there, and R2 doesn't charge for downloads. Do these two steps **before** the release that contains #223 is deployed: a deploy fails if `wrangler.jsonc` names a bucket that doesn't exist.
+
+1. **Create the bucket** (Kenneth's Cloudflare account): R2 Object Storage › Create bucket. Name: `theplugafrica-photos`. Location: Automatic. Default storage class: Standard.
+2. **Make it public on our domain:** open the bucket › Settings › Custom Domains › Add › `photos.theplugafrica.org` › Connect. Cloudflare adds the DNS record itself. Leave the `r2.dev` address **disabled**.
+
+That's all: both Workers already have the `PHOTOS` binding and `PHOTOS_URL` in `wrangler.jsonc`. Staging and production share the bucket, as they share the database.
+
+**Check it:** in the admin, upload a photo to any business. Its address should start with `https://photos.theplugafrica.org/uploads/`, and it should load.
+
+**Older photos:** photos uploaded before R2 stay in Supabase Storage and keep working. An owner can move them: Admin › Site photos › "Move older photos to R2". It copies each photo, then updates every saved address. The Supabase copies are kept; delete the bucket's files in Supabase later, once the site has been checked.
+
+**Costs:** 10 GB of storage is free each month, then about $0.015 per GB. Photos are made smaller in the browser before upload (about 2000 px on the longest side, a few hundred KB), so a seller with 300 items and 12 photos each uses roughly 1 GB.
+
 ## Troubleshooting
 
 - **"A DNS record already exists" when adding a custom domain:** delete that record in Cloudflare › DNS (usually a Namecheap parking record), then add the domain again.
@@ -317,3 +332,20 @@ Notes:
 - The same person signing in with Google and with an email code gets one account when the email is the same (Google has verified it).
 - If Google is set up for `www.theplugafrica.org` by mistake, sign-in fails with "redirect_uri_mismatch": the address must match exactly.
 - `GOOGLE_AUTH_URL`, `GOOGLE_TOKEN_URL`, `GOOGLE_JWKS_URL` and `GOOGLE_ISSUER` exist only for the tests' stand-in Google. Never set them on the Workers.
+
+### Google sign-in in the apps (issue #229)
+
+The apps use Google's own sign-in on the phone and send its ID token to `POST /api/v1/auth/google`. It uses the **same Google project** as the website, plus one client ID per app. The button stays hidden in the app until its build has the IDs below, and the server refuses app sign-ins until `GOOGLE_CLIENT_ID` is set (it already is once the website's Google sign-in is on).
+
+1. **Android client ID.** It needs the SHA-1 fingerprint of the key that signs the app, so it comes after the app has an EAS project and a first build:
+   - Run `eas credentials` in the app's folder, choose Android, and copy the **SHA-1** of the keystore.
+   - console.cloud.google.com › the `The Plug Africa` project › **APIs & Services › Credentials › Create credentials › OAuth client ID**. Type **Android**, name `The Plug Africa Android`, package name `org.theplugafrica.app`, the SHA-1, **Create**.
+   - Once the app is on Google Play, add a second Android client ID with the **App signing key** SHA-1 from Play Console › Test and release › App integrity: Play re-signs the app with its own key.
+   - Nothing from the Android client ID goes into the app or the server: Google matches it by package name and fingerprint.
+2. **iOS client ID.** Same page, type **iOS**, name `The Plug Africa iOS`, bundle ID `org.theplugafrica.app`, **Create**. Google shows a **Client ID** and an **iOS URL scheme** (`com.googleusercontent.apps.…`).
+3. **The app's build settings** (EAS › the project › Environment variables, for preview and production; these are not secrets, they ship inside the app):
+   - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`: the website's `GOOGLE_CLIENT_ID` (the same value as on the Workers).
+   - `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`: the iOS Client ID.
+   - `EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME`: the iOS URL scheme.
+4. **The server:** on both Workers, add the runtime variable `GOOGLE_APP_CLIENT_IDS` = the iOS Client ID (comma-separate if there are more). It's not a secret.
+5. Make a new build of the app (Google sign-in can't run in Expo Go). **Continue with Google** appears on the sign-in screen and the welcome's last step.

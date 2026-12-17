@@ -41,6 +41,8 @@ export type ItemKind = {
   sorts: string[];
   /** What a good set of photos shows, for the editor. */
   photoHint: string;
+  /** The guided photos the apps ask for, in order (#224): the first is the cover. */
+  shots: string[];
   photoNudge: string;
   aboutHint: string;
   /** "Before you pay" advice on the item's page. */
@@ -81,6 +83,7 @@ export const ITEM_KINDS: ItemKind[] = [
     factSkip: ["make", "model"],
     sorts: ["newest", "price-asc", "price-desc", "year", "mileage"],
     photoHint: "Show the outside from each side, the inside, the engine and the papers.",
+    shots: ["Front, at an angle", "Front", "Side", "Back", "Inside, front seats", "Back seats", "Dashboard and mileage", "Engine", "Boot", "Papers"],
     photoNudge: "add the inside, the engine and the papers",
     aboutHint: "History, service record, extras, what's been replaced.",
     tips: ["See the car and its papers in person, and take a test drive.", "Check the chassis number against the documents, and the papers with DVLA.", "Never send a deposit to hold a car you haven't seen."],
@@ -113,6 +116,7 @@ export const ITEM_KINDS: ItemKind[] = [
     factSkip: ["brand", "model"],
     sorts: ["newest", "price-asc", "price-desc"],
     photoHint: "Show the front, the back, the screen switched on, and the box or receipt if you have them.",
+    shots: ["Front, screen on", "Back", "Sides and buttons", "Any marks", "Box or receipt"],
     photoNudge: "add the back, the screen switched on and the box",
     aboutHint: "Battery health, what's in the box, any marks or repairs.",
     tips: ["See it switched on and test it before you pay: screen, camera, sound, charging.", "Check it isn't locked to an account or a network, and ask for the receipt or box.", "Never pay to have something held or sent before you've seen it."],
@@ -140,6 +144,7 @@ export const ITEM_KINDS: ItemKind[] = [
     factSkip: ["name"],
     sorts: ["newest", "price-asc", "price-desc"],
     photoHint: "Show the whole piece, close-ups of the material and joints, and any marks.",
+    shots: ["The whole piece", "From another side", "Material, close up", "Joints and legs", "Any marks"],
     photoNudge: "add close-ups of the material and any marks",
     aboutHint: "Age, wear, what it's made of, how it's delivered.",
     tips: ["See it in person and check the joints, the fabric and the finish.", "Agree delivery and assembly, and who pays for them, before you pay.", "For made-to-order pieces, get the size, material, price and date in writing."],
@@ -148,6 +153,9 @@ export const ITEM_KINDS: ItemKind[] = [
 ];
 
 export const itemKind = (key: string) => ITEM_KINDS.find((k) => k.key === key);
+
+/** The questions asked when adding an item quickly (#224): every required one and those that make the title. The rest can wait. */
+export const quickFields = (k: ItemKind) => k.fields.filter((f) => f.required || k.titleKeys.includes(f.key));
 
 /** The kinds of item this business sells, from the services it offers. */
 export const itemKindsFor = (serviceSlugs: string[]) => ITEM_KINDS.filter((k) => serviceSlugs.includes(k.service));
@@ -159,6 +167,8 @@ export const ITEM_STATUSES = [
   { value: "shown", label: "Shown" },
   { value: "arriving", label: "Arriving" },
   { value: "sold", label: "Sold" },
+  // Off the site, kept for later (#224): copies and spreadsheet rows start here, and so does an item nobody confirmed was still for sale.
+  { value: "hidden", label: "Hidden" },
 ] as const;
 
 export const PUBLIC_ITEM_STATUSES = ["shown", "arriving"];
@@ -186,6 +196,8 @@ export type SaleItemView = {
   status: string;
   arrivesOn: string | null;
   createdAt: string;
+  /** Waiting for the seller's answer to "Still for sale?" (#224). Public pages never show it; the API leaves it out. */
+  asked?: boolean;
 };
 
 const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Accra" }).format(new Date(iso));

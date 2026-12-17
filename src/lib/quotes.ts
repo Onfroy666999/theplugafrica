@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import { pushTo, pushToEmail } from "./push";
 import { layout, sendEmail } from "./email";
 import { createDeal, feeForEmail, sendDealThanks, sendFeeEmail } from "./fee-server";
 import { businessRate } from "./fees";
@@ -25,11 +26,14 @@ export const customerEmailOf = (e: { email: string | null; user: { email: string
 export async function sendQuoteEmail(quoteId: string) {
   const q = await db.quote.findUnique({
     where: { id: quoteId },
-    include: { business: { select: { name: true } }, enquiry: { select: { ref: true, name: true, email: true, user: { select: { email: true, name: true } } } } },
+    include: { business: { select: { name: true } }, enquiry: { select: { ref: true, name: true, email: true, userId: true, user: { select: { email: true, name: true } } } } },
   });
   const to = q && customerEmailOf(q.enquiry);
   if (!q || !to) return false;
   const first = (q.enquiry.name ?? q.enquiry.user?.name ?? "").split(" ")[0];
+  // And in the app (issue #227): the quote opens on the website, where it's accepted.
+  const push = { title: `A quote from ${q.business.name}`, body: `${formatGhs(q.pricePesewas)} for ${q.description}`, url: quoteUrl(q.token) };
+  await (q.enquiry.userId ? pushTo(q.enquiry.userId, "replies", push) : pushToEmail(to, "replies", push));
   return sendEmail({
     to,
     subject: `${q.business.name} sent you a quote: ${formatGhs(q.pricePesewas)} (${q.ref})`,

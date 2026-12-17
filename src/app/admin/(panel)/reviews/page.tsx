@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { PAGE_SIZE } from "@/lib/inbox-filters";
 import { Empty, PageHeader, Pager, Panel, fmtDate } from "../ui";
 import { ReviewItem } from "./ReviewItem";
+import { reviewTagLabels } from "@/lib/review-tags";
 
 const TABS = [
   { value: "pending", label: "Waiting" },
@@ -53,7 +54,7 @@ export default async function Reviews({ searchParams }: { searchParams: SP }) {
             {rows.map((r) => (
               <ReviewItem
                 key={r.id}
-                review={{ id: r.id, name: r.name, rating: r.rating, body: r.body, ref: r.ref, status: r.status, response: r.response ?? "", when: fmtDate(r.createdAt) }}
+                review={{ id: r.id, name: r.name, rating: r.rating, body: r.body, tags: reviewTagLabels(r.tags), ref: r.ref, status: r.status, response: r.response ?? "", when: fmtDate(r.createdAt) }}
                 business={r.business}
               />
             ))}

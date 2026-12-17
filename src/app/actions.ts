@@ -5,7 +5,7 @@ import { notifyWaitlist } from "@/lib/notify";
 import { limitForm, screenForm, visitorId } from "@/lib/protect";
 import { createBusinessRequest, createConciergeRequest, createContactMessage, createReview, revealContact, type Refused, type Sender } from "@/lib/requests-server";
 import { getUser } from "@/lib/users";
-import { WaitlistSchema, makeRef } from "@/lib/validation";
+import { WaitlistSchema, makeRef, reviewFields } from "@/lib/validation";
 
 // Public form handlers. Each one saves to the admin inboxes and returns a reference code.
 // The rules themselves are in src/lib/requests-server.ts, shared with the API for the mobile apps (issue #215); here
@@ -75,5 +75,5 @@ export async function sendContactMessage(fd: FormData): Promise<FormResult> {
 
 /** A review of a business (issue #14): needs a reference code for that business, and waits for approval. */
 export async function submitReview(slug: string, fd: FormData): Promise<FormResult> {
-  return (await screen(fd, "REV")) ?? plain(await createReview(slug, Object.fromEntries(fd), await sender()));
+  return (await screen(fd, "REV")) ?? plain(await createReview(slug, reviewFields(fd), await sender()));
 }

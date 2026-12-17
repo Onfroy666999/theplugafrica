@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
+import { pushTo } from "@/lib/push";
 import { summariseRatings } from "@/lib/validation";
 
 // Review moderation (issue #14). Editors and owners approve, reject and respond; only owners delete.
@@ -22,10 +23,13 @@ async function refreshRating(businessId: string) {
 export async function moderateReview(id: string, status: "approved" | "rejected"): Promise<Result> {
   const admin = await requireAdmin("edit");
   if (status !== "approved" && status !== "rejected") return { ok: false, error: "Choose approve or reject." };
-  const r = await db.review.findUnique({ where: { id }, include: { business: { select: { name: true } } } });
+  const r = await db.review.findUnique({ where: { id }, include: { business: { select: { name: true, ownerId: true } } } });
   if (!r) return { ok: false, error: "This review was deleted." };
   await db.review.update({ where: { id }, data: { status, moderatedAt: new Date() } });
   await refreshRating(r.businessId);
+  // The owner hears about a review once it's on their page (issue #227).
+  if (status === "approved" && r.status !== "approved")
+    await pushTo(r.business.ownerId, "reviews", { title: `A new ${r.rating}-star review`, body: `${r.name.split(" ")[0]} reviewed ${r.business.name}. Reply from your dashboard.`, url: "/reviews" });
   await audit(admin, status === "approved" ? "review.approve" : "review.reject", `${status === "approved" ? "Approved" : "Rejected"} ${r.name}'s ${r.rating}-star review of ${r.business.name}`, { type: "review", id });
   return { ok: true };
 }
@@ -46,7 +50,7 @@ export async function respondToReview(id: string, text: string): Promise<Result>
 
 export async function deleteReview(id: string): Promise<Result> {
   const admin = await requireAdmin("delete");
-  const r = await db.review.findUnique({ where: { id }, include: { business: { select: { name: true } } } });
+  const r = await db.review.findUnique({ where: { id }, include: { business: { select: { name: true, ownerId: true } } } });
   if (!r) return { ok: true };
   await db.review.delete({ where: { id } });
   await refreshRating(r.businessId);

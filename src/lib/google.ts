@@ -7,6 +7,11 @@ import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
 //
 // Off until GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are runtime secrets (docs/DEPLOY.md, "Google sign-in"). The
 // endpoints can be pointed elsewhere only for the end-to-end tests' stand-in Google.
+//
+// The apps (issue #229) sign in with Google's own sign-in on the phone and send us its ID token. That token is made for
+// the website's client ID (the apps pass it as their "web client ID"), or for an app's own client ID listed in
+// GOOGLE_APP_CLIENT_IDS. It is checked the same way as the website's: Google's keys, issuer, audience, expiry and a
+// verified email.
 
 const env = (k: string) => process.env[k] || undefined;
 
@@ -19,12 +24,58 @@ function config() {
     clientSecret,
     authUrl: env("GOOGLE_AUTH_URL") ?? "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: env("GOOGLE_TOKEN_URL") ?? "https://oauth2.googleapis.com/token",
-    jwksUrl: env("GOOGLE_JWKS_URL") ?? "https://www.googleapis.com/oauth2/v3/certs",
-    issuers: env("GOOGLE_ISSUER") ? [env("GOOGLE_ISSUER")!] : ["https://accounts.google.com", "accounts.google.com"],
   };
 }
 
 export const googleEnabled = () => config() !== null;
+
+const issuers = () => (env("GOOGLE_ISSUER") ? [env("GOOGLE_ISSUER")!] : ["https://accounts.google.com", "accounts.google.com"]);
+let keySet: { url: string; get: ReturnType<typeof createRemoteJWKSet> } | null = null;
+/** Google's published keys, fetched once and kept (jose refreshes them when Google rotates its keys). */
+function googleKeys() {
+  const url = env("GOOGLE_JWKS_URL") ?? "https://www.googleapis.com/oauth2/v3/certs";
+  if (keySet?.url !== url) keySet = { url, get: createRemoteJWKSet(new URL(url)) };
+  return keySet.get;
+}
+
+export type GoogleProfile = { sub: string; email: string; name: string | null };
+type Checked = { ok: true; profile: GoogleProfile; tokenId: string } | { ok: false; reason: string };
+
+/** Checks a Google ID token: Google's signature, issuer, one of `audience`, expiry, and an email Google has verified. */
+async function checkIdToken(idToken: string, audience: string[]): Promise<Checked> {
+  let claims: Record<string, unknown>;
+  try {
+    claims = (await jwtVerify(idToken, googleKeys(), { issuer: issuers(), audience })).payload;
+  } catch {
+    return { ok: false, reason: "id_token not valid" };
+  }
+  if (typeof claims.sub !== "string" || typeof claims.email !== "string") return { ok: false, reason: "id_token without sub or email" };
+  // Only an address Google has verified: otherwise anyone could claim someone else's email and take over their account.
+  if (claims.email_verified !== true && claims.email_verified !== "true") return { ok: false, reason: "email not verified by Google" };
+  return {
+    ok: true,
+    profile: { sub: claims.sub, email: claims.email.trim().toLowerCase(), name: typeof claims.name === "string" ? claims.name.slice(0, 80) : null },
+    // What makes this token itself unique, so it can be used once only.
+    tokenId: typeof claims.jti === "string" ? claims.jti : `${claims.sub}:${String(claims.iat)}`,
+  };
+}
+
+/** The audiences an app's ID token may carry; null when Google sign-in is off. */
+function appAudiences() {
+  const web = env("GOOGLE_CLIENT_ID");
+  if (!web) return null;
+  const apps = (env("GOOGLE_APP_CLIENT_IDS") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return [web, ...apps];
+}
+
+export const appGoogleEnabled = () => appAudiences() !== null;
+
+/** For the apps (issue #229): checks the ID token the phone got from Google's own sign-in. */
+export async function checkAppIdToken(idToken: string): Promise<Checked> {
+  const audience = appAudiences();
+  if (!audience) return { ok: false, reason: "off" };
+  return checkIdToken(idToken, audience);
+}
 
 /** The short-lived cookie that carries the state, PKCE verifier and where to go next, across the trip to Google. */
 export const OAUTH_COOKIE = "plug_oauth";
@@ -65,8 +116,6 @@ export async function startGoogle(redirectUri: string, next: string) {
   return { url: url.toString(), cookie };
 }
 
-export type GoogleProfile = { sub: string; email: string; name: string | null };
-
 /**
  * Finishes sign-in: checks the state against the cookie, swaps the code for an ID token and verifies it. Returns the
  * Google account, or a short reason for the log (never shown to the visitor).
@@ -95,18 +144,7 @@ export async function finishGoogle(
   const idToken = ((await res.json().catch(() => ({}))) as { id_token?: unknown }).id_token;
   if (typeof idToken !== "string") return { ok: false, reason: "no id_token" };
 
-  let claims: Record<string, unknown>;
-  try {
-    claims = (await jwtVerify(idToken, createRemoteJWKSet(new URL(c.jwksUrl)), { issuer: c.issuers, audience: c.clientId })).payload;
-  } catch {
-    return { ok: false, reason: "id_token not valid" };
-  }
-  if (typeof claims.sub !== "string" || typeof claims.email !== "string") return { ok: false, reason: "id_token without sub or email" };
-  // Only an address Google has verified: otherwise anyone could claim someone else's email and take over their account.
-  if (claims.email_verified !== true && claims.email_verified !== "true") return { ok: false, reason: "email not verified by Google" };
-  return {
-    ok: true,
-    profile: { sub: claims.sub, email: claims.email.trim().toLowerCase(), name: typeof claims.name === "string" ? claims.name.slice(0, 80) : null },
-    next: typeof saved.next === "string" ? saved.next : "/account",
-  };
+  const checked = await checkIdToken(idToken, [c.clientId]);
+  if (!checked.ok) return checked;
+  return { ok: true, profile: checked.profile, next: typeof saved.next === "string" ? saved.next : "/account" };
 }

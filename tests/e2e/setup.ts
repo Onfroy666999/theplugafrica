@@ -37,11 +37,30 @@ export default async function setup() {
   if (!existsSync(".next/server/server-reference-manifest.json")) throw new Error("Run `npm run build` before the end-to-end tests.");
 
   // Stand-in email provider: POST /emails records a message, GET /__emails lists them, DELETE /__emails clears them.
+  // The same server stands in for Expo's push service (issue #227): POST /push records the messages (a token with
+  // "Gone" in it answers DeviceNotRegistered), GET /__push lists them, DELETE /__push clears them.
   const emails: unknown[] = [];
+  const pushes: { to: string; title: string; body: string; data: Record<string, unknown> }[] = [];
   const mail = http.createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
+      if (req.url?.startsWith("/push") || req.url === "/__push") {
+        if (req.method === "POST") {
+          let batch: typeof pushes = [];
+          try {
+            batch = JSON.parse(body);
+          } catch {}
+          pushes.push(...batch);
+          const data = batch.map((m) => (m.to.includes("Gone") ? { status: "error", details: { error: "DeviceNotRegistered" } } : { status: "ok", id: "e2e" }));
+          return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ data }));
+        }
+        if (req.method === "DELETE") {
+          pushes.length = 0;
+          return res.writeHead(204).end();
+        }
+        return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(pushes));
+      }
       if (req.method === "POST") {
         try {
           emails.push(JSON.parse(body));
@@ -127,6 +146,18 @@ export default async function setup() {
         identity = JSON.parse(body || "{}");
         return json(200, { ok: true });
       }
+      // What the phone's own Google sign-in hands the app (issue #229): an ID token, minted here from the claims sent.
+      if (url === "/__idtoken" && req.method === "POST") {
+        const { audience, issuer, expiresIn, ...claims } = JSON.parse(body || "{}") as { audience?: string; issuer?: string; expiresIn?: string };
+        const idToken = await new SignJWT(claims)
+          .setProtectedHeader({ alg: "RS256", kid: "e2e" })
+          .setIssuer(issuer ?? `http://localhost:${GOOGLE_PORT}`)
+          .setAudience(audience ?? GOOGLE_TEST_CLIENT)
+          .setIssuedAt()
+          .setExpirationTime(expiresIn ?? "5m")
+          .sign(privateKey);
+        return json(200, { idToken });
+      }
       if (url === "/token" && req.method === "POST") {
         const f = new URLSearchParams(body);
         if (f.get("client_id") !== GOOGLE_TEST_CLIENT || f.get("client_secret") !== GOOGLE_TEST_SECRET) return json(401, { error: "invalid_client" });
@@ -154,6 +185,7 @@ export default async function setup() {
         NODE_ENV: "production",
         RESEND_API_KEY: "e2e-test-key",
         EMAIL_API_URL: `http://localhost:${MAIL_PORT}/emails`,
+        EXPO_PUSH_URL: `http://localhost:${MAIL_PORT}/push`,
         NOTIFY_EMAIL: "team@example.test",
         TURNSTILE_SECRET_KEY: "",
         PAYSTACK_SECRET_KEY: PAYSTACK_TEST_KEY,
@@ -164,6 +196,7 @@ export default async function setup() {
         PAYSTACK_API_URL: `http://localhost:${PAYSTACK_PORT}`,
         GOOGLE_CLIENT_ID: GOOGLE_TEST_CLIENT,
         GOOGLE_CLIENT_SECRET: GOOGLE_TEST_SECRET,
+        GOOGLE_APP_CLIENT_IDS: "e2e-google-ios",
         GOOGLE_AUTH_URL: `http://localhost:${GOOGLE_PORT}/auth`,
         GOOGLE_TOKEN_URL: `http://localhost:${GOOGLE_PORT}/token`,
         GOOGLE_JWKS_URL: `http://localhost:${GOOGLE_PORT}/jwks`,

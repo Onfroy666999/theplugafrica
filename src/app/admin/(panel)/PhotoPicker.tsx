@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import { Spinner } from "@/components/market/Form";
+import { PHOTO_SIZES, shrinkPhoto } from "@/lib/shrink-photo";
 import { uploadImages } from "../actions";
 
 const MAX = 6 * 1024 * 1024;
@@ -16,8 +17,12 @@ export function PhotoPicker({ value, onChange, library, onError }: { value: stri
   const [added, setAdded] = useState<string[]>([]);
   const photos = [...added, ...library.filter((p) => !added.includes(p))];
 
-  const upload = async (file: File | undefined) => {
-    if (!file) return;
+  const upload = async (picked: File | undefined) => {
+    if (!picked) return;
+    setUploading(true);
+    // Made smaller in the browser first (#223); site photos keep enough pixels for a wide screen.
+    const file = await shrinkPhoto(picked, PHOTO_SIZES.site);
+    setUploading(false);
     if (file.size > MAX) return onError(`${file.name} is over 6 MB. Make it smaller and try again.`);
     setUploading(true);
     onError(null);

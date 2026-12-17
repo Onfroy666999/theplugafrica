@@ -1,5 +1,6 @@
 // The JSON API for the mobile apps (issue #209): read-only browsing, search, listings, items and emergency numbers.
 import { describe, expect, it } from "vitest";
+import { EMERGENCY_CATEGORIES } from "@/lib/emergency";
 import { BASE, db } from "./helpers";
 
 const get = async (path: string) => {
@@ -172,6 +173,15 @@ describe("API v1", () => {
     expect(r.body.contacts).toHaveLength(verified);
     for (const c of r.body.contacts) expect(c.verifiedAt).toBeTruthy();
     expect(Array.isArray(r.body.providers)).toBe(true);
+    for (const p of r.body.providers) expect(Array.isArray(p.services)).toBe(true);
     expect((await get("/emergency?city=Accra")).status).toBe(200);
+  });
+
+  it("groups emergency help like the website (#231)", async () => {
+    const r = await get("/emergency");
+    expect(r.body.categories.map((c: { key: string }) => c.key)).toEqual(EMERGENCY_CATEGORIES.map((c) => c.key));
+    expect(r.body.categories[0].services[0]).toEqual({ value: "ambulance", label: "Ambulance", hint: expect.any(String) });
+    const keys = new Set([...EMERGENCY_CATEGORIES.map((c) => c.key as string), "other"]);
+    for (const c of r.body.contacts) expect(keys.has(c.category)).toBe(true);
   });
 });

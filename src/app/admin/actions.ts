@@ -8,11 +8,12 @@ import { z } from "zod";
 import { endSession, getAdmin, requireAdmin, startSession } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { saveDetails, savePractical, savePriceList, type ExtrasResult } from "@/lib/listing-extras";
-import { deleteItem, saveItem, setItemStatus, type ItemResult } from "@/lib/sale-items-server";
+import { answerStillForSale, copyItem, deleteItem, importItems, saveItem, setItemStatus, type ImportResult, type ItemResult } from "@/lib/sale-items-server";
 import { VIEW_AS_COOKIE } from "@/lib/business-owner";
 import { parseImages } from "@/lib/data";
 import { notifyBusinessVerified, notifyTeam } from "@/lib/notify";
 import { db } from "@/lib/db";
+import { pushTo } from "@/lib/push";
 import { clear, hit, unhit, visitorId } from "@/lib/protect";
 import { storePhotos } from "@/lib/photo-upload";
 import { claimSecondStep } from "@/lib/two-step";
@@ -264,6 +265,8 @@ export async function setBusinessStatus(id: string, status: string) {
 
 /** The first time a business with an owner becomes Verified, email the owner (issue #154). Once only. */
 async function tellOwnerIfVerified(id: string) {
+  // When it first became Verified: the daily job tells people in its city about it (issue #227).
+  await db.business.updateMany({ where: { id, status: "verified", verifiedAt: null }, data: { verifiedAt: new Date() } });
   const b = await db.business.findUnique({ where: { id }, select: { name: true, slug: true, status: true, verifiedEmailedAt: true, owner: { select: { email: true } } } });
   if (!b || b.status !== "verified" || !b.owner || b.verifiedEmailedAt) return;
   const claimed = await db.business.updateMany({ where: { id, verifiedEmailedAt: null }, data: { verifiedEmailedAt: new Date() } });
@@ -321,7 +324,16 @@ export async function updateInbox(kind: InboxKind, id: string, patch: { status?:
   }
   if (patch.notes !== undefined) data.notes = patch.notes.trim().slice(0, 4000) || null;
   if (kind === "enquiry") await db.enquiry.update({ where: { id }, data });
-  if (kind === "concierge") await db.conciergeRequest.update({ where: { id }, data });
+  if (kind === "concierge") {
+    const r = await db.conciergeRequest.update({ where: { id }, data, select: { ref: true, userId: true, status: true } });
+    // The person who asked hears when their request moves on (issue #227).
+    if (data.status && data.status !== before.status && (r.status === "in_progress" || r.status === "done"))
+      await pushTo(r.userId, "replies", {
+        title: r.status === "done" ? "Your concierge request is done" : "A concierge is on your request",
+        body: `${r.ref}: ${r.status === "done" ? "marked done. Tell us how it went." : "now in progress. We'll keep you posted."}`,
+        url: "/requests",
+      });
+  }
   if (kind === "waitlist") await db.waitlistEntry.update({ where: { id }, data });
   if (kind === "contact") await db.contactMessage.update({ where: { id }, data });
   const label = (v: string) => cfg.statuses.find((x) => x.value === v)?.label ?? v;
@@ -447,19 +459,21 @@ export async function deleteService(id: string): Promise<{ ok: true } | { ok: fa
 }
 
 /**
- * Owners: delete uploaded photos that no business, service or site photo uses (issues #94, #112). Only files more than a day old, so a
+ * Owners: delete uploaded photos that no business, item for sale, service or site photo uses (issues #94, #112). Only files more than a day old, so a
  * photo uploaded for a business that hasn't been saved yet is never taken. Photos still in use are never touched.
  */
 export async function deleteUnusedPhotos(): Promise<{ ok: true; removed: number } | { ok: false; error: string }> {
   const admin = await requireAdmin("delete");
   if (!storageEnabled()) return { ok: false, error: "Photo storage isn't set up on this site." };
-  const [files, businesses, services, sitePhotos] = await Promise.all([
+  const [files, businesses, items, services, sitePhotos] = await Promise.all([
     listStorageFiles(),
     db.business.findMany({ select: { images: true } }),
+    db.saleItem.findMany({ select: { images: true } }),
     db.service.findMany({ select: { image: true } }),
     db.siteImage.findMany({ select: { url: true } }),
   ]);
-  const used = new Set<string>([...businesses.flatMap((b) => parseImages(b.images)), ...services.map((s) => s.image), ...sitePhotos.map((p) => p.url)]);
+  // Items for sale (#183) keep their own photos: they count as used too (#223).
+  const used = new Set<string>([...businesses.flatMap((b) => parseImages(b.images)), ...items.flatMap((i) => parseImages(i.images)), ...services.map((s) => s.image), ...sitePhotos.map((p) => p.url)]);
   const dayAgo = Date.now() - 86_400_000;
   const unused = files.filter((f) => !used.has(f.url) && f.createdAt.getTime() < dayAgo).map((f) => f.url);
   if (!unused.length) return { ok: true, removed: 0 };
@@ -561,6 +575,33 @@ export async function adminSetItemStatus(id: string, itemId: string, status: str
   if (!t) return { ok: false, error: "This business was deleted." };
   const r = await setItemStatus(t.b.id, itemId, status);
   if (r.ok) await itemsDone(t, `Marked an item for sale as ${status}`, r.id);
+  return r;
+}
+
+export async function adminCopyItem(id: string, itemId: string): Promise<ItemResult> {
+  const t = await extrasTarget(id);
+  if (!t) return { ok: false, error: "This business was deleted." };
+  const r = await copyItem(t.b.id, itemId);
+  if (r.ok) await itemsDone(t, "Copied an item for sale", r.id);
+  return r;
+}
+
+export async function adminAnswerStillForSale(id: string, itemId: string, answer: string): Promise<ItemResult> {
+  const t = await extrasTarget(id);
+  if (!t) return { ok: false, error: "This business was deleted." };
+  const r = await answerStillForSale(t.b.id, itemId, answer);
+  if (r.ok) await itemsDone(t, answer === "sold" ? "Marked an item for sale as sold" : "Confirmed an item is still for sale", r.id);
+  return r;
+}
+
+export async function adminImportItems(id: string, kind: string, csv: string): Promise<ImportResult> {
+  const t = await extrasTarget(id);
+  if (!t) return { ok: false, error: "This business was deleted." };
+  const r = await importItems(t.b.id, String(kind), String(csv));
+  if (r.ok && r.added) {
+    await audit(t.admin, "business.update", `Imported ${r.added} items for sale for ${t.b.name}`, { type: "business", id: t.b.id });
+    revalidatePath(`/admin/businesses/${t.b.id}`);
+  }
   return r;
 }
 

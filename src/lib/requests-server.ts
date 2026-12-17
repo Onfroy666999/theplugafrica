@@ -2,6 +2,7 @@ import "server-only";
 import { requestEmailOf } from "./business-emails";
 import { publicWhere } from "./data";
 import { db } from "./db";
+import { pushTo } from "./push";
 import { isMember } from "./membership";
 import { notifyBusinessRequest, notifyConcierge, notifyContactMessage, notifyReview } from "./notify";
 import { limitFor } from "./protect";
@@ -37,7 +38,11 @@ export async function revealContact(slug: string, by: Sender): Promise<{ ok: tru
     select: { ref: true },
   });
   const ref = recent?.ref ?? makeRef("PLG");
-  if (!recent) await db.enquiry.create({ data: { ref, businessId: b.id, userId: by.userId, visitorHash: by.visitorHash } });
+  if (!recent) {
+    await db.enquiry.create({ data: { ref, businessId: b.id, userId: by.userId, visitorHash: by.visitorHash } });
+    // The owner hears about it in the app (issue #227), unless they're looking at their own page.
+    if (b.ownerId !== (by.userId ?? null)) await pushTo(b.ownerId, "leads", { title: "Someone asked for your details", body: `A customer took ${b.name}'s contact details on The Plug (${ref}). They may call you soon.`, url: "/leads" });
+  }
   return { ok: true, ref, contact: { phone: b.phone ?? undefined, whatsapp: b.whatsapp ?? undefined, email: b.email ?? undefined } };
 }
 
@@ -68,7 +73,7 @@ export async function createConciergeRequest(fields: Record<string, unknown>, by
 
 /** "Send a request through The Plug" on a listing (issue #50): stored as an enquiry with the sender's details. */
 export async function createBusinessRequest(slug: string, fields: Record<string, unknown>, by: Sender): Promise<Sent> {
-  const b = await db.business.findFirst({ where: { slug, ...publicWhere() }, select: { id: true, name: true, email: true, mediated: true, requestEmail: true, owner: { select: { email: true } } } });
+  const b = await db.business.findFirst({ where: { slug, ...publicWhere() }, select: { id: true, name: true, email: true, mediated: true, requestEmail: true, ownerId: true, owner: { select: { email: true } } } });
   if (!b) return no("not_listed", "This business is no longer listed.");
   if (b.mediated) return no("concierge_only", CONCIERGE_ONLY);
   const parsed = BusinessRequestSchema.safeParse(fields);
@@ -82,6 +87,7 @@ export async function createBusinessRequest(slug: string, fields: Record<string,
   await db.enquiry.create({
     data: { ref, businessId: b.id, userId: by.userId, kind: "request", name: d.name, phone: d.phone, email: d.email, city: d.city, message: d.message, ...where.data },
   });
+  await pushTo(b.ownerId, "leads", { title: `New request from ${d.name.split(" ")[0]}`, body: d.message.slice(0, 140), url: "/leads" });
   notifyBusinessRequest({ ref, name: d.name, phone: d.phone, email: d.email, message: d.message, city: d.city, business: { name: b.name, email: requestEmailOf(b) }, ...where.data });
   return { ok: true, ref };
 }
@@ -121,7 +127,7 @@ export async function createReview(slug: string, fields: Record<string, unknown>
   ]);
   if (!enquiry && !concierge) return no("ref_unknown", `We couldn't find that reference for ${b.name}. It's the code you were shown when you contacted them through The Plug.`);
   if (await db.review.findUnique({ where: { ref: d.ref }, select: { id: true } })) return no("ref_used", "A review has already been sent with this reference.");
-  await db.review.create({ data: { businessId: b.id, ref: d.ref, name: d.name, rating: d.rating, body: d.body } });
-  notifyReview({ business: b.name, name: d.name, rating: d.rating, body: d.body, ref: d.ref });
+  await db.review.create({ data: { businessId: b.id, ref: d.ref, name: d.name, rating: d.rating, body: d.body, tags: d.tags } });
+  notifyReview({ business: b.name, name: d.name, rating: d.rating, body: d.body, tags: d.tags, ref: d.ref });
   return { ok: true, ref: d.ref };
 }

@@ -4,6 +4,23 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-17
+
+### Added
+- **Review tags and in-app review prompts** (#219): a review can carry quick tags (On time, Fair price, Good work, Easy to reach, Honest, Would use again). With at least one tag the words are optional; without tags, 20 or more characters are still needed. Tags show on the listing, in Admin › Reviews and in the review alert. For the apps, the API asks "Did you go ahead?" 3 to 30 days after a contact, then "How was it?" until there's a review. A "yes" goes through the same rules as the follow-up email: it records a deal waiting for the business, with no fee until the business confirms.
+- **Business owners in the apps** (#221): an API for the apps' business mode: the business's overview, leads (state, quotes, recording a deal), deals to confirm or answer, reviews with "Known for" tag counts, and availability. The dashboard and the API now run the same code, and a customer's phone or email never appears in an answer.
+- **Add your stock, for every seller** (#224): guided photos for each kind of item, a quick add with only the needed fields, a Hidden status, copying an item, and a spreadsheet import ("Add many at once"; good rows are added hidden, bad rows are listed by row number). Items unchanged for 30 days get one "Still for sale?" email, and are hidden 14 days later if there's no answer, never deleted. All of it also works through the API for the apps.
+- **App settings and push notifications** (#227): the apps can save a person's city, interests and notification choices, register the phone for pushes, and email a copy of the person's data (once a day). Pushes go out for quotes and replies, deals to confirm, "Did you go ahead?", new leads, new reviews, "Still for sale?" and newly verified businesses in the person's city. Quiet hours (22:00 to 07:00, Ghana time, by default) hold pushes until the morning. A push never carries a customer's phone or email.
+- **Google sign-in in the apps** (#229): the apps can offer "Continue with Google", with the same rule as the website: one account per email address. Off until the apps' Google client IDs are set.
+- **Emergency by category in the API** (#231): the emergency numbers now come with the website's seven categories, so the app groups them the same way.
+
+### Changed
+- **Photos are stored on Cloudflare R2 and shrunk before upload** (#223): new photos go to R2 and are served from `photos.theplugafrica.org`. Every upload form shrinks photos in the browser first, so large phone photos are no longer refused. Older photos on Supabase keep working; owners can move them in Admin › Site photos.
+- **A new hourly scheduled job** on the live site sends pushes held during quiet hours.
+
+### Fixed
+- "Delete unused uploaded photos" didn't count item photos as used, so it would have deleted item photos older than a day (#223).
+
 ## [0.34.0] - 2026-12-08
 
 ### Added
