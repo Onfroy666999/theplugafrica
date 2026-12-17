@@ -1,8 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { db } from "@/lib/db";
 import { OAUTH_COOKIE, finishGoogle } from "@/lib/google";
 import { safeNext } from "@/lib/signin-code";
-import { startUserSession } from "@/lib/users";
+import { startUserSession, userFromGoogle } from "@/lib/users";
 
 export const dynamic = "force-dynamic";
 
@@ -26,19 +25,7 @@ export async function GET(req: NextRequest) {
     return back("/account/sign-in?error=google");
   }
 
-  const { sub, email, name } = done.profile;
-  const now = new Date();
-  const linked = await db.user.findUnique({ where: { googleSub: sub }, select: { id: true } });
-  const user = linked
-    ? await db.user.update({ where: { id: linked.id }, data: { lastSignInAt: now, lastSignInWith: "google" } })
-    : await db.user.upsert({
-        where: { email },
-        create: { email, name, googleSub: sub, lastSignInAt: now, lastSignInWith: "google" },
-        update: { googleSub: sub, lastSignInAt: now, lastSignInWith: "google" },
-      });
-  // Keep a name they set themselves; fill it from Google only when there's none.
-  if (!user.name && name) await db.user.update({ where: { id: user.id }, data: { name } });
-
+  const user = await userFromGoogle(done.profile);
   await startUserSession(user.id);
   return back(safeNext(done.next));
 }

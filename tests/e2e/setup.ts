@@ -146,6 +146,18 @@ export default async function setup() {
         identity = JSON.parse(body || "{}");
         return json(200, { ok: true });
       }
+      // What the phone's own Google sign-in hands the app (issue #229): an ID token, minted here from the claims sent.
+      if (url === "/__idtoken" && req.method === "POST") {
+        const { audience, issuer, expiresIn, ...claims } = JSON.parse(body || "{}") as { audience?: string; issuer?: string; expiresIn?: string };
+        const idToken = await new SignJWT(claims)
+          .setProtectedHeader({ alg: "RS256", kid: "e2e" })
+          .setIssuer(issuer ?? `http://localhost:${GOOGLE_PORT}`)
+          .setAudience(audience ?? GOOGLE_TEST_CLIENT)
+          .setIssuedAt()
+          .setExpirationTime(expiresIn ?? "5m")
+          .sign(privateKey);
+        return json(200, { idToken });
+      }
       if (url === "/token" && req.method === "POST") {
         const f = new URLSearchParams(body);
         if (f.get("client_id") !== GOOGLE_TEST_CLIENT || f.get("client_secret") !== GOOGLE_TEST_SECRET) return json(401, { error: "invalid_client" });
@@ -184,6 +196,7 @@ export default async function setup() {
         PAYSTACK_API_URL: `http://localhost:${PAYSTACK_PORT}`,
         GOOGLE_CLIENT_ID: GOOGLE_TEST_CLIENT,
         GOOGLE_CLIENT_SECRET: GOOGLE_TEST_SECRET,
+        GOOGLE_APP_CLIENT_IDS: "e2e-google-ios",
         GOOGLE_AUTH_URL: `http://localhost:${GOOGLE_PORT}/auth`,
         GOOGLE_TOKEN_URL: `http://localhost:${GOOGLE_PORT}/token`,
         GOOGLE_JWKS_URL: `http://localhost:${GOOGLE_PORT}/jwks`,
