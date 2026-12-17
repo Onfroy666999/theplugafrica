@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "./db";
 import { layout, sendEmail } from "./email";
+import type { GoogleProfile } from "./google";
 import { CODE_MINUTES, CODE_TRIES, hashCode, makeCode } from "./signin-code";
 
 // Visitor accounts (issue #82): sign in with a code sent by email, no passwords. Kept apart from team accounts:
@@ -109,4 +110,24 @@ export function sendCodeEmail(email: string, code: string) {
       footer: "If you didn't ask to sign in, you can ignore this email: nobody can sign in without the code.",
     }),
   });
+}
+
+/**
+ * The account for someone who signed in with Google, on the website or in the apps (issues #136, #229). The same account
+ * as the email code when the email matches: Google has verified the address, as our code would. A Google account
+ * already linked keeps its account if its email changes.
+ */
+export async function userFromGoogle({ sub, email, name }: GoogleProfile) {
+  const now = new Date();
+  const linked = await db.user.findUnique({ where: { googleSub: sub }, select: { id: true } });
+  const user = linked
+    ? await db.user.update({ where: { id: linked.id }, data: { lastSignInAt: now, lastSignInWith: "google" } })
+    : await db.user.upsert({
+        where: { email },
+        create: { email, name, googleSub: sub, lastSignInAt: now, lastSignInWith: "google" },
+        update: { googleSub: sub, lastSignInAt: now, lastSignInWith: "google" },
+      });
+  // Keep a name they set themselves; fill it from Google only when there's none.
+  if (!user.name && name) return db.user.update({ where: { id: user.id }, data: { name } });
+  return user;
 }

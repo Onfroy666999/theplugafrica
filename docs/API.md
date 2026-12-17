@@ -121,7 +121,7 @@ Returns `kind`, `results[]` (each with its `seller`), `paging` and `filters`.
 
 How the app uses them: on a 401 `sign_in_required` from any route, refresh once and repeat the request; if the refresh is refused, show the sign-in screen.
 
-Google sign-in for the apps isn't built yet: it needs the apps' own Google client IDs.
+**`POST /api/v1/auth/google`** (#229), body `{ "idToken", "device"? }`: the ID token the phone got from Google's own sign-in (on Android and iOS, with the website's client ID as the "web client ID"). Checked against Google's keys: issuer, audience (the website's `GOOGLE_CLIENT_ID` or one of `GOOGLE_APP_CLIENT_IDS`), expiry and a verified email; each token works once. Makes the account if it's new, or uses the one with that email (the same account as the email code and the website's Google sign-in). Answers like `/auth/verify`. Errors: `google_refused` (401: try again or use email), `unavailable` (503: Google sign-in is off on this server), `invalid` (no token).
 
 ### The account (signed in)
 
