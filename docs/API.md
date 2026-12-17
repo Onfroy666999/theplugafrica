@@ -109,6 +109,8 @@ Returns `kind`, `results[]` (each with its `seller`), `paging` and `filters`.
 ### `GET /api/v1/emergency`
 `contacts[]`: only numbers the team has verified, each with `source`, `sourceUrl` and `verifiedAt`. `providers[]`: private providers in the Emergency category. `city` narrows both; nationwide numbers are always included.
 
+Grouping (#231), the same as the website's Emergency page: `categories[]` lists the categories in page order, each `{ key, label, line, services[] }` with services `{ value, label, hint }` (every service, including those with no numbers yet). Each contact has `category` (a category `key`, or `other` for a number not filed under one) and its `service` is one of the `value`s; each provider has `services[]` (`{ slug, label }`), and a provider belongs under every service whose `value` matches one of its `slug`s.
+
 ### Signing in
 
 **`POST /api/v1/auth/code`**, body `{ "email" }`: emails a 6-digit code. Answers `{ sent: true, email }`.
