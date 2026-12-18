@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "./db";
 import { type NotifyKind, readPrefs, sendAfter } from "./push-prefs";
+import { enqueue } from "./queue";
 
 // Push notifications to the mobile apps (issue #227), through Expo's push service: the apps register an Expo push
 // token per phone (PushDevice). A push is only made when the person has a phone registered and that kind switched on;
@@ -31,7 +32,8 @@ export async function pushTo(userId: string | null | undefined, kind: NotifyKind
     const after = sendAfter(prefs, now);
     const m = await db.pushMessage.create({ data: { userId, kind, title: p.title.slice(0, 120), body: p.body.slice(0, 300), url: p.url ?? null, sendAfter: after } });
     if (after > now) return "held";
-    await deliver([m.id], now);
+    // On Workers it goes through the outbox queue (issue #235); without one, or if the queue refuses, it's sent now.
+    if (!(await enqueue({ kind: "push", id: m.id }))) await deliverPushes([m.id], now);
     return "sent";
   } catch {
     console.error("Push not sent: unexpected error");
@@ -49,37 +51,53 @@ export async function pushToEmail(email: string | null | undefined, kind: Notify
 /** Pushes held for quiet hours whose time has come, plus clearing old ones. Run by the hourly job. */
 export async function flushPushes(now = new Date()) {
   const due = await db.pushMessage.findMany({ where: { sentAt: null, sendAfter: { lte: now } }, orderBy: { sendAfter: "asc" }, take: 500, select: { id: true } });
-  const sent = due.length ? await deliver(due.map((d) => d.id), now) : 0;
+  const sent = due.length ? (await deliverPushes(due.map((d) => d.id), now)).sent : 0;
   const cleared = await db.pushMessage.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - KEEP_DAYS * 86_400_000) } } });
   return { pushesSent: sent, pushesCleared: cleared.count };
 }
 
-/** Claims the messages (so two runs can't both send one), then sends each to every phone of its person. */
-async function deliver(ids: string[], now: Date) {
+/**
+ * Claims the messages (so two runs can't both send one), then sends each to every phone of its person. When Expo
+ * refuses or can't be reached, the claim is released, so the queue's retry or the hourly job sends them again
+ * (issue #235). Also used by the queue consumer.
+ */
+export async function deliverPushes(ids: string[], now = new Date()): Promise<{ sent: number; retry: boolean }> {
   const claimed = await db.pushMessage.updateMany({ where: { id: { in: ids }, sentAt: null }, data: { sentAt: now } });
-  if (!claimed.count) return 0;
-  const messages = await db.pushMessage.findMany({ where: { id: { in: ids }, sentAt: now }, select: { title: true, body: true, url: true, user: { select: { pushDevices: { select: { token: true } } } } } });
+  if (!claimed.count) return { sent: 0, retry: false };
+  const messages = await db.pushMessage.findMany({ where: { id: { in: ids }, sentAt: now }, select: { id: true, title: true, body: true, url: true, user: { select: { pushDevices: { select: { token: true } } } } } });
   const out = messages.flatMap((m) =>
-    m.user.pushDevices.map((d) => ({ to: d.token, title: m.title, body: m.body, sound: "default", channelId: "default", data: m.url ? { url: m.url } : {} })),
+    m.user.pushDevices.map((d) => ({ id: m.id, msg: { to: d.token, title: m.title, body: m.body, sound: "default", channelId: "default", data: m.url ? { url: m.url } : {} } })),
   );
-  for (let i = 0; i < out.length; i += CHUNK) await sendToExpo(out.slice(i, i + CHUNK));
-  return claimed.count;
+  const refused = new Set<string>();
+  for (let i = 0; i < out.length; i += CHUNK) {
+    const chunk = out.slice(i, i + CHUNK);
+    if (!(await sendToExpo(chunk.map((c) => c.msg)))) chunk.forEach((c) => refused.add(c.id));
+  }
+  if (refused.size) await db.pushMessage.updateMany({ where: { id: { in: [...refused] }, sentAt: now }, data: { sentAt: null } });
+  return { sent: claimed.count - refused.size, retry: refused.size > 0 };
 }
 
 type Ticket = { status: "ok" | "error"; details?: { error?: string } };
 
-async function sendToExpo(batch: { to: string }[]) {
+/** False when Expo refused the whole call or couldn't be reached (worth retrying). */
+async function sendToExpo(batch: { to: string }[]): Promise<boolean> {
   try {
     const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
     if (process.env.EXPO_ACCESS_TOKEN) headers.Authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
     const res = await fetch(EXPO_URL, { method: "POST", headers, body: JSON.stringify(batch) });
     // Status only in the logs: no tokens or message text.
-    if (!res.ok) return console.error(`Push not sent: Expo returned ${res.status}`);
+    if (!res.ok) {
+      console.error(`Push not sent: Expo returned ${res.status}`);
+      // 429 and Expo's own trouble pass; any other refusal won't get better by retrying.
+      return !(res.status === 429 || res.status >= 500);
+    }
     const tickets = ((await res.json().catch(() => ({}))) as { data?: Ticket[] }).data ?? [];
     // A phone that uninstalled the app (or turned notifications off for good) is forgotten.
     const gone = tickets.flatMap((t, i) => (t.status === "error" && t.details?.error === "DeviceNotRegistered" && batch[i] ? [batch[i].to] : []));
     if (gone.length) await db.pushDevice.deleteMany({ where: { token: { in: gone } } });
+    return true;
   } catch {
     console.error("Push not sent: Expo unreachable");
+    return false;
   }
 }

@@ -4,6 +4,11 @@ Notable changes to The Plug Africa. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-18
+
+### Changed
+- **Emails and push notifications go out through a queue** (#235): instead of being sent while the person waits, they're handed to Cloudflare Queues and sent in the background at the providers' pace, so a burst of sign-ups or requests can't make Resend refuse (and lose) emails. A refused email or push is tried again, with growing waits, and the hourly job sends any email still waiting after 10 minutes. Sign-in codes still go out at once, because the person is waiting, and fall back to the queue only if refused twice. The queue carries only an id: the email waits in the database and is deleted once sent. Needs two queues created in Cloudflare before deploying (`docs/DEPLOY.md`, Part I).
+
 ## [0.35.0] - 2026-12-17
 
 ### Added
