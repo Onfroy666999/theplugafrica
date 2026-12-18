@@ -706,3 +706,21 @@ model SaleItem {
 
   @@index([businessId, status])
 }
+
+/// An email waiting to go out through the queue (issue #235). Holds the whole email, as sendEmail got it, only until it's
+/// sent: the row is deleted then. The queue message carries just the id, so no address or text sits in Cloudflare's
+/// queue. A row that's refused for good (e.g. a bad address) or after too many tries keeps `failedAt` for 14 days.
+model OutboxEmail {
+  id         String    @id @default(cuid())
+  /// { to, subject, text, html, replyTo?, attachments? } (the Email type in src/lib/email.ts).
+  email      Json
+  attempts   Int       @default(0)
+  /// Set while one consumer sends it, so two can't send the same email; a stale claim (a crashed run) expires.
+  claimedAt  DateTime?
+  failedAt   DateTime?
+  /// The provider's last answer (HTTP status; 0 = unreachable). Status only, never the text.
+  lastStatus Int?
+  createdAt  DateTime  @default(now())
+
+  @@index([failedAt, createdAt])
+}

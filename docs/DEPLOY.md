@@ -187,6 +187,24 @@ That's all: both Workers already have the `PHOTOS` binding and `PHOTOS_URL` in `
 
 **Costs:** 10 GB of storage is free each month, then about $0.015 per GB. Photos are made smaller in the browser before upload (about 2000 px on the longest side, a few hundred KB), so a seller with 300 items and 12 photos each uses roughly 1 GB.
 
+## Part I: The outbox queue for emails and push notifications (issue #235)
+
+Emails and push notifications are sent in the background through Cloudflare Queues, at the providers' pace (Resend allows 10 emails a second), and retried when refused, so a burst of sign-ups or requests can't lose emails. Sign-in codes still go out at once, because the person is waiting; they fall back to the queue only if Resend refuses them twice. Do these steps **before** the change is deployed: a deploy fails if `wrangler.jsonc` names a queue that doesn't exist. Staging deploys from `develop`, so create its queue before the pull request is merged.
+
+1. **Create the two queues** (Kenneth's Cloudflare account): Storage & Databases › Queues › Create queue.
+   - `theplugafrica-outbox-staging` (used by the staging Worker)
+   - `theplugafrica-outbox` (used by the live Worker)
+   Leave the other settings as they are.
+2. That's all: the next deploy connects each Worker to its queue, as sender and as consumer (`wrangler.jsonc`), and runs the database change (`OutboxEmail`).
+
+Queues need Workers Paid, which is active. One million operations a month are included, and each email or push uses about three, so it costs nothing extra at our size.
+
+**How it works:** the email itself waits in the database (`OutboxEmail`) and the queue only carries its id, so no address or text is stored in the queue. Once sent, the row is deleted. A refused email is tried again after 10 s, 20 s, 40 s… up to 15 minutes, 10 times. The hourly job also sends any email still waiting after 10 minutes, so an email whose queue retries ran out isn't lost. An email refused for good (for example a bad address) is kept with `failedAt` for 14 days; the Worker's logs show "Email given up" with the provider's status, never the address.
+
+**Check it:** on staging, sign in with an email code (sent at once), then send a concierge request: the team's alert email arrives a few seconds later. In Cloudflare › Queues › `theplugafrica-outbox-staging`, the Metrics tab shows the messages going through.
+
+**Turning it off:** remove the `queues` blocks from `wrangler.jsonc` and deploy. Everything is then sent at once, as before.
+
 ## Troubleshooting
 
 - **"A DNS record already exists" when adding a custom domain:** delete that record in Cloudflare › DNS (usually a Namecheap parking record), then add the domain again.

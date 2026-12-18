@@ -39,12 +39,25 @@ export default async function setup() {
   // Stand-in email provider: POST /emails records a message, GET /__emails lists them, DELETE /__emails clears them.
   // The same server stands in for Expo's push service (issue #227): POST /push records the messages (a token with
   // "Gone" in it answers DeviceNotRegistered), GET /__push lists them, DELETE /__push clears them.
+  // POST /__refuse { emails?: number[], push?: number[] } makes the next calls answer those statuses (and record
+  // nothing), for the outbox queue's retries (issue #235).
   const emails: unknown[] = [];
   const pushes: { to: string; title: string; body: string; data: Record<string, unknown> }[] = [];
+  const refuse: { emails: number[]; push: number[] } = { emails: [], push: [] };
   const mail = http.createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
+      if (req.url === "/__refuse" && req.method === "POST") {
+        const r = JSON.parse(body || "{}") as { emails?: number[]; push?: number[] };
+        refuse.emails = r.emails ?? [];
+        refuse.push = r.push ?? [];
+        return res.writeHead(204).end();
+      }
+      if (req.method === "POST" && req.url !== "/__refuse") {
+        const next = (req.url?.startsWith("/push") ? refuse.push : refuse.emails).shift();
+        if (next) return res.writeHead(next, { "Content-Type": "application/json" }).end('{"message":"refused by the e2e stand-in"}');
+      }
       if (req.url?.startsWith("/push") || req.url === "/__push") {
         if (req.method === "POST") {
           let batch: typeof pushes = [];

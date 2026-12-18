@@ -109,7 +109,7 @@ export function sendCodeEmail(email: string, code: string) {
       code,
       footer: "If you didn't ask to sign in, you can ignore this email: nobody can sign in without the code.",
     }),
-  });
+  }, { urgent: true });
 }
 
 /**
