@@ -29,6 +29,15 @@
   // push notifications held during people's quiet hours (issue #227; worker/index.mjs tells the two apart). Production
   // only, because staging shares the database: running them on both would email and notify every customer twice.
   "triggers": { "crons": ["0 8 * * *", "0 * * * *"] },
+  // The outbox queue (issue #235): emails and push notifications are sent in the background, at the providers' pace,
+  // and retried when refused (src/lib/queue.ts, worker/index.mjs). One batch at a time (max_concurrency 1) keeps
+  // Resend under 10 a second. A message whose retries run out is dropped from the queue, but its email stays in the
+  // OutboxEmail table and the hourly job sends it. Each Worker has its own queue: create both before deploying this,
+  // because a deploy fails when a bound queue doesn't exist (docs/DEPLOY.md, Part I).
+  "queues": {
+    "producers": [{ "binding": "OUTBOX", "queue": "theplugafrica-outbox" }],
+    "consumers": [{ "queue": "theplugafrica-outbox", "max_batch_size": 10, "max_batch_timeout": 2, "max_retries": 10, "max_concurrency": 1 }]
+  },
   // Staging and production share one Supabase database for now (decided 2026-11-06), so both use the same Hyperdrive
   // config. The live site hides example businesses (src/lib/data.ts). Give staging its own database when real users arrive.
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "dd99b214f8ec47358ebd2bdf5b1929e9", "localConnectionString": "postgresql://localhost:5433/theplugafrica" }],
@@ -41,6 +50,10 @@
       "vars": { "SITE_ENV": "staging", "PHOTOS_URL": "https://photos.theplugafrica.org" },
       "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "theplugafrica-photos" }],
       "triggers": { "crons": [] },
+      "queues": {
+        "producers": [{ "binding": "OUTBOX", "queue": "theplugafrica-outbox-staging" }],
+        "consumers": [{ "queue": "theplugafrica-outbox-staging", "max_batch_size": 10, "max_batch_timeout": 2, "max_retries": 10, "max_concurrency": 1 }]
+      },
       // Hyperdrive config `theplugafrica-staging-db` in Kenneth's account (Supabase staging, Session pooler)
       // localConnectionString: a placeholder (no password) that `opennextjs-cloudflare deploy` needs while it briefly
       // emulates the Worker on the build machine; nothing connects to it. Local runs override it with the shell variable

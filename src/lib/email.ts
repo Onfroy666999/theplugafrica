@@ -1,4 +1,7 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
+import { db } from "./db";
+import { enqueue, queueOn } from "./queue";
 
 // Email sending through Resend's REST API (issue #6). Off until RESEND_API_KEY is set.
 // Until the domain is verified in Resend, use EMAIL_FROM "The Plug Africa <onboarding@resend.dev>": Resend then only
@@ -11,10 +14,10 @@ export const emailEnabled = () => Boolean(process.env.RESEND_API_KEY);
 /** `attachments`: files as base64 (Resend's format), e.g. the data export (issue #227). */
 export type Email = { to: string | string[]; subject: string; text: string; html: string; replyTo?: string; attachments?: { filename: string; content: string }[] };
 
-/** Sends one email. Never throws: a failed email must not break the form that triggered it. */
-export async function sendEmail(e: Email): Promise<boolean> {
+/** What the provider answered: its HTTP status, or 0 when it couldn't be reached. */
+async function post(e: Email): Promise<number> {
   const key = process.env.RESEND_API_KEY;
-  if (!key) return false;
+  if (!key) return 0;
   try {
     const res = await fetch(API, {
       method: "POST",
@@ -31,11 +34,100 @@ export async function sendEmail(e: Email): Promise<boolean> {
     });
     // Log the status only: no addresses or message contents in the logs.
     if (!res.ok) console.error(`Email not sent: provider returned ${res.status}`);
-    return res.ok;
+    return res.status;
   } catch {
     console.error("Email not sent: provider unreachable");
-    return false;
+    return 0;
   }
+}
+
+const ok = (status: number) => status >= 200 && status < 300;
+/** Worth trying again: too many at once (429), the provider's own trouble (5xx), or unreachable (0). */
+const passing = (status: number) => status === 0 || status === 429 || status >= 500;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Sends one email. Never throws: a failed email must not break the form that triggered it.
+ *
+ * On Workers it goes through the outbox queue (issue #235): saved in OutboxEmail, sent in the background at Resend's
+ * pace, and retried when refused, so a burst of sign-ups can't lose emails. `urgent` (sign-in codes: the person is
+ * waiting for it) sends at once and tries once more if refused, then falls back to the queue. Without a queue
+ * (`next start`, tests) it's sent at once, as before. True means sent or safely queued.
+ */
+export async function sendEmail(e: Email, o: { urgent?: boolean } = {}): Promise<boolean> {
+  if (!emailEnabled()) return false;
+  if (!queueOn()) return ok(await post(e));
+  if (o.urgent) {
+    let status = await post(e);
+    if (passing(status)) {
+      await sleep(1000);
+      status = await post(e);
+    }
+    if (!passing(status)) return ok(status);
+  }
+  try {
+    const row = await db.outboxEmail.create({ data: { email: e as unknown as Prisma.InputJsonValue }, select: { id: true } });
+    if (await enqueue({ kind: "email", id: row.id })) return true;
+    return (await deliverEmail(row.id)) === "sent";
+  } catch {
+    console.error("Email not queued: sending it now instead");
+    return ok(await post(e));
+  }
+}
+
+/** After this many tries an email is given up on (kept with failedAt for the team to see in the logs). */
+export const EMAIL_TRIES = 10;
+/** A claim older than this belongs to a run that died; the email may be sent again. */
+const CLAIM_MS = 2 * 60_000;
+const KEEP_FAILED_DAYS = 14;
+
+export type Delivery = "sent" | "retry" | "failed" | "done";
+
+/**
+ * Sends one outboxed email (the queue consumer and the hourly sweep). Claimed first, so two runs can't both send it;
+ * deleted once sent. "retry": refused for now (429, 5xx, unreachable). "failed": refused for good or too many tries.
+ * "done": nothing to do (already sent, being sent, or gone).
+ */
+export async function deliverEmail(id: string, now = new Date()): Promise<Delivery> {
+  const claimed = await db.outboxEmail.updateMany({
+    where: { id, failedAt: null, OR: [{ claimedAt: null }, { claimedAt: { lt: new Date(now.getTime() - CLAIM_MS) } }] },
+    data: { claimedAt: now, attempts: { increment: 1 } },
+  });
+  if (!claimed.count) return "done";
+  const row = await db.outboxEmail.findUnique({ where: { id }, select: { email: true, attempts: true } });
+  if (!row) return "done";
+  const status = await post(row.email as unknown as Email);
+  if (ok(status)) {
+    await db.outboxEmail.deleteMany({ where: { id } });
+    return "sent";
+  }
+  const giveUp = !passing(status) || row.attempts >= EMAIL_TRIES;
+  await db.outboxEmail.update({ where: { id }, data: { claimedAt: null, lastStatus: status, ...(giveUp && { failedAt: now }) } });
+  if (giveUp) console.error(`Email given up after ${row.attempts} tries: provider returned ${status}`);
+  return giveUp ? "failed" : "retry";
+}
+
+/** Resend allows 10 calls a second per team; one consumer at a time, at most this often, stays under it. */
+export const EMAIL_GAP_MS = 120;
+
+/**
+ * The hourly safety net: outboxed emails still waiting after 10 minutes (the queue dropped them, or its retries ran
+ * out) are sent here, at Resend's pace. Also clears given-up emails after 14 days.
+ */
+export async function sweepEmails(now = new Date()) {
+  const stuck = await db.outboxEmail.findMany({
+    where: { failedAt: null, createdAt: { lt: new Date(now.getTime() - 10 * 60_000) } },
+    orderBy: { createdAt: "asc" },
+    take: 200,
+    select: { id: true },
+  });
+  let emailsSent = 0;
+  for (const [i, s] of stuck.entries()) {
+    if (i) await sleep(EMAIL_GAP_MS);
+    if ((await deliverEmail(s.id, now)) === "sent") emailsSent++;
+  }
+  const cleared = await db.outboxEmail.deleteMany({ where: { failedAt: { lt: new Date(now.getTime() - KEEP_FAILED_DAYS * 86_400_000) } } });
+  return { emailsSwept: emailsSent, emailsCleared: cleared.count };
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
